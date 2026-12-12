@@ -1,5 +1,24 @@
 # Changes
 
+## 0.1.9 — 12 December 2026
+
+- Add a configuration-category Restart button for legacy cloud cameras. The
+  action reads current parameters, verifies reboot support and preserves the
+  represented writable settings before sending reboot value 2. Factory reset
+  value 1 is excluded. No mutating request is automatically retried.
+- Bound initial support to protocol 31 and zero power timers. Newer control
+  transports remain unsupported. Concurrent writes are rejected and account
+  unload cancels and joins control operations. Unknown acknowledgement is
+  reported separately from an explicit camera refusal.
+- Recover the command from a publisher-signed V380 Pro 2.2.92 APK and document
+  the evidence, separate factory-reset operation, packet/auth layout and
+  cloud-only Wi-Fi extension boundaries in `research/DEVICE_CONTROL.md`.
+
+The full suite passes 215 tests and 66 subtests on Core 2026.11.0 / Python
+3.14.10. The Restart path is verified against static instructions and local
+simulated services; actual camera reboot remains unverified. Install this snapshot using
+`install.sh --source .`; the default online installer remains pinned to 0.1.8.
+
 ## 0.1.7 — 5 November 2026
 
 - Renew the public reconnect source without forcing active video to exit. A

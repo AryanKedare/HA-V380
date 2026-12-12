@@ -1,6 +1,6 @@
 # Home Assistant adapter contract
 
-This adapter targets Home Assistant Core 2026.10.2. It remains experimental.
+This adapter targets Home Assistant Core 2026.11.0. It remains experimental.
 Direct cloud live decoding is user-confirmed on one AWT3710D camera; Home
 Assistant/browser playback and saved recordings remain unverified.
 The protocol client must supply genuine playable sources; unsupported variants
@@ -14,6 +14,7 @@ class V380CloudClient:
     async def async_login(self) -> str: ...  # immutable cloud account ID
     async def async_devices(self) -> list[CloudDevice]: ...
     async def async_live_source(self, device_id: str) -> str: ...
+    async def async_restart(self, device_id: str) -> None: ...
     async def async_recording_dates(self, device_id: str) -> list[str]: ...
     async def async_recordings(self, device_id: str, day: str) -> list[CloudRecording]: ...
     async def async_recording_source(self, device_id: str, recording_id: str) -> str: ...
@@ -59,6 +60,16 @@ The account runtime is `entry.runtime_data: V380RuntimeData`, also accessible as
 `account_id`. The account-specific metadata lives in `coordinator.data` keyed by
 device ID. A removed device becomes unavailable; newly shared cameras are added
 when the next metadata update arrives.
+
+`async_restart` is an explicit device mutation. It supports the recovered legacy
+protocol-31, zero-power-timer layout only, verifies the current reboot capability,
+and reads current parameters before writing. It sends at most one mutating
+request; missing or invalid acknowledgement raises `control.RestartUncertainError`
+without replay. Concurrent restarts for the same device are rejected. Unload
+cancels and joins control tasks. A device credential rejection is a `CloudError`,
+separate from account `AuthError`. The button is configuration-category with
+device class `restart` and shares its camera's device identifier. No remote
+Wi-Fi action is currently exposed. See [control evidence](research/DEVICE_CONTROL.md).
 
 API references: [camera entities](https://developers.home-assistant.io/docs/core/entity/camera),
 [media sources](https://developers.home-assistant.io/docs/core/platform/media_source),

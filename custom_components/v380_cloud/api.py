@@ -13,6 +13,7 @@ from .live import ForwardedCloudLiveClient, Frame, RelayState
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
+    from .control import CloudControlClient
 
 
 class CameraUnavailableError(CloudError):
@@ -43,6 +44,10 @@ class V380CloudClient(AccountClient):
         self._live_recovery_lock = asyncio.Lock()
         self._live_recovery_after = 0.0
         self.live_session_recovery_attempts = 0
+        self._control_sessions: set[CloudControlClient] = set()
+        self._control_tasks: set[asyncio.Task[Any]] = set()
+        self._restarting_devices: set[str] = set()
+        self._closing_controls = False
 
     @property
     def cached_devices_available(self) -> bool:
@@ -176,6 +181,46 @@ class V380CloudClient(AccountClient):
             await self.async_devices()
             device = await self._device(device_id)
 
+    async def async_restart(self, device_id: str) -> None:
+        """Restart one supported camera through the cloud, without replaying it."""
+        from .control import CloudControlClient, supports_restart
+
+        if self._closed or self._closing_controls:
+            raise CameraUnavailableError("The V380 account is closed")
+        if device_id in self._restarting_devices:
+            raise CloudError("A restart is already in progress for this camera")
+        # Acquire before the first await: concurrent button presses must not
+        # prepare two parameter writes against the same settings snapshot.
+        self._restarting_devices.add(device_id)
+        task = asyncio.current_task()
+        if task is not None:
+            self._control_tasks.add(task)
+        control = None
+        try:
+            # Only account failures propagate AuthError and request HA reauth.
+            # Device passwords and camera control permissions are separate.
+            await self._ensure_login()
+            device = await self._device(device_id)
+            if self._closed or self._closing_controls or device.online is False:
+                raise CameraUnavailableError("The camera is unavailable for restart")
+            if not supports_restart(device):
+                raise UnsupportedError("This camera's cloud restart protocol is unsupported")
+            metadata = dict(device.metadata, device_id=device.device_id)
+            state = self._relay_states.setdefault(device_id, RelayState())
+            control = CloudControlClient(metadata, device_password(metadata), relay_state=state, audio=False)
+            self._control_sessions.add(control)
+            try:
+                await control.async_restart()
+            except AuthError:
+                raise CloudError("The camera rejected its device credentials or control permissions") from None
+        finally:
+            if control is not None:
+                await control.async_close()
+                self._control_sessions.discard(control)
+            self._restarting_devices.discard(device_id)
+            if task is not None:
+                self._control_tasks.discard(task)
+
     def _recordings(self) -> Any:
         if self._recordings_client is None:
             from .recordings import CloudRecordings
@@ -213,6 +258,17 @@ class V380CloudClient(AccountClient):
             self._media_tasks.discard(task)
 
     async def async_close(self) -> None:
+        self._closing_controls = True
+        controls = [task for task in self._control_tasks if task is not asyncio.current_task()]
+        for task in controls:
+            task.cancel()
+        if controls:
+            await asyncio.gather(*controls, return_exceptions=True)
+        await asyncio.gather(*(control.async_close() for control in tuple(self._control_sessions)),
+                             return_exceptions=True)
+        self._control_sessions.clear()
+        self._control_tasks.clear()
+        self._restarting_devices.clear()
         tasks = [task for task in self._media_tasks if task is not asyncio.current_task()]
         for task in tasks:
             task.cancel()

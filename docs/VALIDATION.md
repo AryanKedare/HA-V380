@@ -1,6 +1,30 @@
-# Validation status — 6 November 2026
+# Validation status — 12 December 2026
 
-## Current 0.1.8 results
+## Current 0.1.9 results
+
+**215 tests and 66 subtests passed**, exit status 0, on Home Assistant Core
+2026.11.0 / Python 3.14.10, PyAV 19.0.0 and pytest 9.2.0 on macOS ARM64.
+Nine existing dependency/HA warnings remain. All network fixtures use localhost;
+no real account, camera or installed Home Assistant was accessed.
+
+The new Restart path is grounded in static instructions from the publisher-signed
+V380 Pro 2.2.92 APK. Independent cryptographic packet expectations and actual
+loopback dispatcher/login/GET/SET peers validate the implementation. They cover
+current-settings mapping, factory-reset exclusion, capability checks, the bounded
+protocol/timer layout, malformed/truncated replies, explicit refusal, unknown
+acknowledgement without replay, preflight relay failover, cancellation after
+write, password conversion and one-shot sessions. API checks cover device/account
+auth separation, canonical camera ownership, overlapping presses and unload.
+Real HA button tests exercise service calls, registries, discovery, availability,
+translated errors and entity unload. Existing video/recording/account/installer
+and actual HA HLS pipeline checks also pass.
+
+This does not establish that a real camera accepts the control commands or
+physically reboots. Protocol 31 and zero power timers are implementation bounds;
+newer control transports remain unsupported. See
+[the evidence and cloud Wi-Fi findings](../research/DEVICE_CONTROL.md).
+
+## Previous 0.1.8 results
 
 The user reports a startup network timeout and confirms that V380 Pro still
 plays and an integration reload restores HA video. The 0.1.7 outer timeout

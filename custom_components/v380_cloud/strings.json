@@ -93,6 +93,25 @@
     },
     "legacy_http_required": {
       "message": "V380 supplied an unencrypted recording endpoint. To permit its use, reconfigure this integration and enable legacy HTTP recording access."
+    },
+    "unsupported_restart": {
+      "message": "Restart is not supported for this camera by the V380 Cloud integration."
+    },
+    "restart_unavailable": {
+      "message": "This V380 camera is currently unavailable for restart."
+    },
+    "restart_failed": {
+      "message": "The camera restart request failed."
+    },
+    "restart_uncertain": {
+      "message": "The restart request may have reached the camera, but its result is unknown. Check the camera before trying again."
+    }
+  },
+  "entity": {
+    "button": {
+      "restart": {
+        "name": "Restart"
+      }
     }
   }
 }

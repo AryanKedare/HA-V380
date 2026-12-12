@@ -66,6 +66,21 @@ both tasks finish before the iterator closes. This prevents abandoned readers
 from leaving overlapping sessions. Failures record only revalidated enums and
 numbers with startup/stream phase; normal viewer closure is not a relay failure.
 
+## Explicit camera restart
+
+The button platform adds a configuration-category Restart entity on each
+candidate legacy camera's existing HA device. Live-video availability is not
+required. A press calls `async_restart` once; account failures start reauth,
+device permission failures do not, and an unknown acknowledgement has a separate
+translated message telling the user to check the camera before retrying.
+
+The protocol client requires protocol 31 and current reboot capability, reads
+current parameters and preserves the mapped writable settings before the sole
+mutation. Nonzero power timers and newer transports are rejected before writing.
+Concurrent presses for one camera are rejected; entry unload cancels and joins
+control tasks and closes their sockets. A transmitted mutation is never replayed.
+No Wi-Fi action is exposed. See [control evidence](../research/DEVICE_CONTROL.md).
+
 ## Recording browser and media security
 
 `media_source.py` exposes account → camera → date → recording. Its identifiers

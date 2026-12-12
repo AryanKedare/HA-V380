@@ -1,9 +1,15 @@
-# V380 Cloud for Home Assistant — experimental 0.1.8
+# V380 Cloud for Home Assistant — experimental 0.1.9
 
 A custom Home Assistant integration built from static analysis of the supplied
 V380 Pro **2.2.90** APKs. It signs in to the V380 cloud account, creates camera
 entities, and exposes saved cloud footage through Home Assistant's Media browser.
 A local camera IP address or Android runtime is not required.
+
+Version 0.1.9 adds an experimental cloud **Restart** button, reconstructed from
+the publisher-signed V380 Pro **2.2.92** APK. It reads current settings before
+rebooting and requires protocol 31, advertised reboot support and no configured
+power timers. Actual camera reboot remains unverified. See
+[device-control evidence and Wi-Fi findings](research/DEVICE_CONTROL.md).
 
 **Direct cloud live decoding is confirmed on one AWT3710D camera.** A user-run
 test decoded 201 H.264 frames at 640×360 over 10.599 seconds, using device
@@ -20,6 +26,17 @@ The current full suite passes on Home Assistant Core 2026.11.0 and Python
 3.14.10. Real camera, network and browser longevity still need verification.
 
 ## Install
+
+To install this Restart update from its extracted source bundle, run in that
+source directory:
+
+```sh
+sh install.sh --source . --config-dir /config
+```
+
+Restart Home Assistant afterward and retain the existing integration entry.
+The online installer below remains pinned to the **0.1.8 baseline**; it does not
+install the Restart update unless you select a ref containing this change.
 
 Download [install.sh](install.sh) and run it in your Home Assistant terminal:
 
@@ -55,6 +72,32 @@ To install manually:
 5. Enter the same email/phone account and password used for regular V380 Pro
    sign-in. For a phone account, use the country-code/account format used by the
    app. Enter the account password directly in Home Assistant.
+
+## Restart a camera
+
+Open **Settings → Devices & services → V380 Cloud → camera device**, then press
+**Restart** under Configuration. Candidate legacy cameras receive the button;
+its current capability is verified when pressed. No local camera IP is needed.
+
+The action signs in to the device, reads its current settings and sends one
+reboot request. It preserves the writable settings represented by the app's
+parameter format. Protocols other than 31, a camera without the reboot capability,
+power-timer layouts and newer MQTT/key-exchange cameras return an unsupported
+error before a settings write. Factory reset is not exposed.
+
+If the connection closes without a valid acknowledgement, Home Assistant reports
+an unknown result and does not retry. Check the camera before pressing again.
+Restart is independent of live-video health, so a failed stream need not prevent
+the control action. Real-camera compatibility still needs verification.
+
+### Remote Wi-Fi changes
+
+The [V380-Python Wi-Fi command](https://github.com/codebyzen/V380-Python/blob/main/v380.py#L512)
+uses direct TCP access to the camera. It can be used from the camera's network
+or through a suitable VPN. It does not provide a V380 cloud-only Wi-Fi action.
+Static V380 Pro analysis found a separate legacy relay command and a newer
+platform action, so this is a possible future extension. Neither is exposed by
+this integration. See the [protocol investigation](research/DEVICE_CONTROL.md#cloud-only-wi-fi-changes).
 
 This is a manual custom-component installation from
 [AryanKedare/HA-V380](https://github.com/AryanKedare/HA-V380).
@@ -235,11 +278,15 @@ fixtures, independent video decoding with FFmpeg/PyAV, an independent botocore
 signature comparison, and real Home Assistant authentication/proxy middleware.
 These checks make no requests to a real vendor account.
 
-The full suite passes **179 tests and 14 subtests**, exit status 0, on Core
+The full suite passes **215 tests and 66 subtests**, exit status 0, on Core
 2026.11.0 / Python 3.14.10. It includes real HA authentication, a live local HTTP
 video fixture, Core's worker, HLS generation and independent fragment decoding.
+New control checks cover independent packet encryption, current-settings
+preservation, capability/layout refusal, local dispatcher/login/read/write
+traffic, uncertain acknowledgements without replay, cancellation, concurrent
+presses and real HA button services. Physical reboot remains unverified.
 Renewal, retry, idle reuse, disconnect cleanup, metadata outage and privacy are
-covered. Sixteen new regressions cover relay cache reuse, cancelled startup
+covered. Sixteen regressions from 0.1.8 cover relay cache reuse, cancelled startup
 failover, discovery outages, expiry, account recovery cooldown/concurrency and
 genuine password rejection. The HTTP startup test verifies the actual failed
 stage and records the recovery trigger. The exact missing-HLS error reproduces against 0.1.6 during renewal in
