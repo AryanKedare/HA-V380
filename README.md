@@ -178,8 +178,11 @@ show_state: false
 ```
 
 Home Assistant fetches the remote cloud relay, decrypts supported compressed
-video, and serves it through its normal streaming component. Live audio is
-currently omitted. H.264 is the best-supported browser format; H.265 depends on
+video, and serves it through its normal streaming component. Live microphone audio is now handled for known V380 legacy formats:
+v31+ encrypted IMA-ADPCM blocks and older continuous ADPCM/A-law. Audio is
+converted to AAC for Home Assistant's HLS pipeline, without changing its
+working H.264/H.265 video. Codec compatibility with your camera still needs
+testing; an unsupported audio type does not interrupt video. H.264 is the best-supported browser format; H.265 depends on
 the browser and device. Multi-lens panorama reconstruction is not implemented.
 
 Playback uses Home Assistant's HLS pipeline. Version 0.1.5 declines automatic
@@ -238,6 +241,34 @@ minutes. An account API outage can still use cached device credentials; a real
 password rejection starts normal reauthentication. Diagnostics retain the actual
 dispatcher/login/relay/media stage and bounded progress counters, plus
 `live_session_recovery_attempts`. Relay addresses and credentials stay private.
+
+## Audio in Home Assistant and Apple Home (1.0.1)
+
+Camera microphone audio is one-way (camera to viewer), not two-way talkback.
+The live cloud decoder accepts supported V380 audio packets and the HA stream
+includes AAC audio. Some models use other codecs and remain video-only. The
+existing V380 recording browser serves vendor recordings unchanged.
+
+In Apple Home, **HomeKit Bridge does not enable camera audio by default**.
+Set `support_audio: true` on your camera's HomeKit entity configuration, or
+use the corresponding HomeKit Bridge camera options when available. Ensure
+Apple Home playback is unmuted. For example, in a YAML-managed camera:
+
+```yaml
+homekit:
+  - name: V380 Camera
+    mode: accessory
+    filter:
+      include_entities:
+        - camera.your_v380_camera
+    entity_config:
+      camera.your_v380_camera:
+        support_audio: true
+```
+
+This applies to a YAML-managed HomeKit instance only; don't duplicate an
+existing UI-managed bridge. Audio is not guaranteed on every camera firmware.
+This change does **not** implement microphone-to-camera speaking.
 
 ## Browse saved cloud footage
 

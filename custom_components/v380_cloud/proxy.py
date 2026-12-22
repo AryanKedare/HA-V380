@@ -20,6 +20,7 @@ from homeassistant.helpers.http import KEY_HASS
 from .const import DOMAIN
 from .errors import AuthError, CloudError, UnsupportedError
 from .mpegts import MpegTsMuxer
+from .audio import V380AudioPipeline
 
 _LOGGER = logging.getLogger(__name__)
 LIVE_STARTUP_TIMEOUT = 25.0  # HA's PyAV source-open budget is 30 seconds.
@@ -39,15 +40,24 @@ async def _write_live(request, frames, response) -> None:
             first = await anext(frames)
             if first.codec in ("h264", "hevc", "h265"):
                 break
-    mux = MpegTsMuxer(first.codec)
+    mux = MpegTsMuxer(first.codec, audio=True)
+    audio = V380AudioPipeline()
     await response.prepare(request)
     await response.write(mux.push(first.payload, time.monotonic(), keyframe=first.keyframe))
+    for_audio = {"ima_adpcm_block", "ima_adpcm", "alaw", "aac"}
     async for frame in frames:
-        if frame.codec not in ("h264", "hevc", "h265"):
-            continue
-        if frame.codec != first.codec:
-            raise UnsupportedError("The cloud camera changed video codec")
-        await response.write(mux.push(frame.payload, time.monotonic(), keyframe=frame.keyframe))
+        if frame.codec in ("h264", "hevc", "h265"):
+            if frame.codec != first.codec:
+                raise UnsupportedError("The cloud camera changed video codec")
+            await response.write(mux.push(frame.payload, time.monotonic(), keyframe=frame.keyframe))
+        elif audio is not None and frame.codec in for_audio:
+            try:
+                for packet in audio.push(frame):
+                    await response.write(mux.push_audio(packet, time.monotonic()))
+            except Exception:  # noqa: BLE001 - optional audio must never interrupt live video
+                # Audio must not take down a working camera video stream.
+                _LOGGER.warning("V380 audio codec unavailable; continuing video-only")
+                audio = None
 
 
 def signed_media_url(
