@@ -123,6 +123,15 @@
     },
     "light_failed": {
       "message": "The floodlight request could not be completed or confirmed."
+    },
+    "talk_unavailable": {
+      "message": "The V380 camera speaker is unavailable."
+    },
+    "unsupported_talk": {
+      "message": "This camera does not use a V380 legacy cloud talkback protocol supported by this integration."
+    },
+    "talk_failed": {
+      "message": "Could not establish an authenticated V380 speaker session or complete the test."
     }
   },
   "entity": {
@@ -141,6 +150,9 @@
       },
       "ptz_right": {
         "name": "Move right"
+      },
+      "speaker_test": {
+        "name": "Test camera speaker"
       }
     },
     "light": {

@@ -51,8 +51,12 @@ async def async_setup_entry(
         ]
         ptz_known.update(device.device_id for device in devices)
         async_add_entities(
-            V380PTZButton(entry, device, direction)
-            for device in devices for direction in ("up", "down", "left", "right")
+            entity for device in devices
+            for entity in (
+                *(V380PTZButton(entry, device, direction)
+                  for direction in ("up", "down", "left", "right")),
+                V380SpeakerTestButton(entry, device),
+            )
         )
 
     async_add_ptz_buttons()
@@ -186,4 +190,58 @@ class V380PTZButton(CoordinatorEntity[V380CloudCoordinator], ButtonEntity):
         except (CloudError, TimeoutError, OSError):
             raise HomeAssistantError(
                 translation_domain=DOMAIN, translation_key="ptz_failed"
+            ) from None
+
+class V380SpeakerTestButton(CoordinatorEntity[V380CloudCoordinator], ButtonEntity):
+    """Only sends a short, low-volume test beep; no microphone capture."""
+
+    _attr_has_entity_name = True
+    _attr_translation_key = "speaker_test"
+    _attr_icon = "mdi:volume-high"
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(self, entry: V380ConfigEntry, device: CloudDevice) -> None:
+        super().__init__(entry.runtime_data.coordinator, context=device.device_id)
+        self._entry = entry
+        self._device_id = device.device_id
+        base = f"{entry.runtime_data.account_id}_{device.device_id}"
+        self._attr_unique_id = f"{base}_speaker_test"
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, base)}, manufacturer="V380", name=device.name
+        )
+
+    @property
+    def available(self) -> bool:
+        client = self._entry.runtime_data.client
+        device = client.devices.get(self._device_id)
+        return bool(
+            client.cached_devices_available
+            and device is not None
+            and device.online is not False
+            and supports_ptz(device)
+        )
+
+    async def async_press(self) -> None:
+        if not self.available:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="talk_unavailable"
+            )
+        try:
+            await self._entry.runtime_data.client.async_test_speaker(self._device_id)
+        except AuthError:
+            self._entry.async_start_reauth(self.hass)
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="invalid_auth"
+            ) from None
+        except UnsupportedError:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="unsupported_talk"
+            ) from None
+        except CameraUnavailableError:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="camera_unavailable"
+            ) from None
+        except (CloudError, TimeoutError, OSError):
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="talk_failed"
             ) from None

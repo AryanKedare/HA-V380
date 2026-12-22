@@ -56,6 +56,7 @@ async def _buttons(tmp_path, devices=None):
             async_devices=AsyncMock(return_value=devices),
             async_restart=AsyncMock(),
             async_ptz=AsyncMock(),
+            async_test_speaker=AsyncMock(),
         )
         coordinator = V380CloudCoordinator(hass, entry, client)
         coordinator.async_set_updated_data(dict(client.devices))
@@ -81,7 +82,7 @@ def test_restart_button_is_registered_on_camera_device_and_calls_action_once(tmp
         async with _buttons(tmp_path) as (hass, entry, client, _, component):
             assert "button" in PLATFORMS
             entities = list(component.entities)
-            assert len(entities) == 5
+            assert len(entities) == 6
             button = next(e for e in entities if e.device_class is ButtonDeviceClass.RESTART)
             assert button.device_class is ButtonDeviceClass.RESTART
             assert button.entity_category is EntityCategory.CONFIG
@@ -109,16 +110,16 @@ def test_restart_discovery_adds_new_supported_cameras_once_and_unloads(tmp_path)
             client.devices.update({device.device_id: device for device in (first, unsupported)})
             coordinator.async_set_updated_data(dict(client.devices))
             await hass.async_block_till_done()
-            assert len(list(component.entities)) == 5
+            assert len(list(component.entities)) == 6
             client.devices[second.device_id] = second
             coordinator.async_set_updated_data(dict(client.devices))
             await hass.async_block_till_done()
-            assert len(list(component.entities)) == 10
+            assert len(list(component.entities)) == 12
             # Coordinator listeners can be called for changes unrelated to
             # devices. Existing cameras must not acquire duplicate buttons.
             coordinator.async_update_listeners()
             await hass.async_block_till_done()
-            assert len(list(component.entities)) == 10
+            assert len(list(component.entities)) == 12
             client.async_restart.assert_not_awaited()
         assert not list(component.entities)
         # HA retains unavailable registry placeholders for unloaded entities.
@@ -222,4 +223,16 @@ def test_ptz_buttons_call_one_bounded_cloud_move(tmp_path):
                 )
                 client.async_ptz.assert_any_await("12345678", direction)
             assert client.async_ptz.await_count == 4
+    asyncio.run(run())
+
+def test_speaker_diagnostic_is_explicit_only(tmp_path):
+    async def run():
+        async with _buttons(tmp_path) as (hass, _, client, _, component):
+            entity = next(e for e in component.entities if e.unique_id.endswith("_speaker_test"))
+            assert entity.entity_category is EntityCategory.DIAGNOSTIC
+            client.async_test_speaker.assert_not_awaited()
+            await hass.services.async_call(
+                "button", "press", {"entity_id": entity.entity_id}, blocking=True
+            )
+            client.async_test_speaker.assert_awaited_once_with("12345678")
     asyncio.run(run())

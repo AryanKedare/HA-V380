@@ -1,5 +1,18 @@
 # Changes
 
+## 1.0.3 candidate — private cloud talk protocol / speaker validation
+
+- Implement verified-shape native talk relay command 377/477 and 1013 media
+  frames using existing authenticated binary device login and relay routing.
+- Encode bounded 505-sample PCM16 blocks to 8-kHz IMA-ADPCM, encrypt for
+  legacy protocol v31+ devices, and pace outgoing frames.
+- Add an explicit diagnostic **Test camera speaker** button sending a quiet
+  0.5-second test tone; no microphone recording or background audio capture.
+- Speaker hardware acceptance is unverified. A live WebRTC backchannel to
+  the browser microphone is still required for two-way talkback.
+- Existing stable video/audio/PTZ/floodlight flows remain untouched.
+
+
 ## 1.0.2 — 22 December 2026: native cloud floodlight control
 
 - Add legacy cloud mode command (0xc4) for floodlight On/Off/Auto.

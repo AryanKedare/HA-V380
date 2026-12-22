@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import asyncio
+import math
+import struct
 from collections.abc import AsyncIterator
 from typing import Any, TYPE_CHECKING
 
@@ -15,6 +17,7 @@ if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
     from .control import CloudControlClient
     from .ptz import CloudPTZClient
+    from .talk import CloudTalkClient
     from .light_control import CloudLightClient
 
 
@@ -46,11 +49,12 @@ class V380CloudClient(AccountClient):
         self._live_recovery_lock = asyncio.Lock()
         self._live_recovery_after = 0.0
         self.live_session_recovery_attempts = 0
-        self._control_sessions: set[CloudControlClient | CloudPTZClient | CloudLightClient] = set()
+        self._control_sessions: set[CloudControlClient | CloudPTZClient | CloudLightClient | CloudTalkClient] = set()
         self._control_tasks: set[asyncio.Task[Any]] = set()
         self._restarting_devices: set[str] = set()
         self._moving_devices: set[str] = set()
         self._lighting_devices: set[str] = set()
+        self._talking_devices: set[str] = set()
         self.light_modes: dict[str, str] = {}
         self._closing_controls = False
 
@@ -192,7 +196,7 @@ class V380CloudClient(AccountClient):
 
         if self._closed or self._closing_controls:
             raise CameraUnavailableError("The V380 account is closed")
-        if device_id in self._restarting_devices or device_id in self._moving_devices or device_id in self._lighting_devices:
+        if device_id in self._restarting_devices or device_id in self._moving_devices or device_id in self._lighting_devices or device_id in self._talking_devices:
             raise CloudError("Another control request is in progress for this camera")
         # Acquire before the first await: concurrent button presses must not
         # prepare two parameter writes against the same settings snapshot.
@@ -235,7 +239,7 @@ class V380CloudClient(AccountClient):
             raise UnsupportedError("Stop is sent automatically after every pulse")
         if self._closed or self._closing_controls:
             raise CameraUnavailableError("The V380 account is closed")
-        if device_id in self._restarting_devices or device_id in self._moving_devices or device_id in self._lighting_devices:
+        if device_id in self._restarting_devices or device_id in self._moving_devices or device_id in self._lighting_devices or device_id in self._talking_devices:
             raise CloudError("Another control request is in progress for this camera")
         self._moving_devices.add(device_id)
         task = asyncio.current_task()
@@ -277,7 +281,7 @@ class V380CloudClient(AccountClient):
         if self._closed or self._closing_controls:
             raise CameraUnavailableError("The V380 account is closed")
         if (device_id in self._moving_devices or device_id in self._restarting_devices
-                or device_id in self._lighting_devices):
+                or device_id in self._lighting_devices or device_id in self._talking_devices):
             raise CloudError("Another control request is in progress for this camera")
         self._lighting_devices.add(device_id)
         task = asyncio.current_task()
@@ -308,6 +312,60 @@ class V380CloudClient(AccountClient):
                 await control.async_close()
                 self._control_sessions.discard(control)
             self._lighting_devices.discard(device_id)
+            if task is not None:
+                self._control_tasks.discard(task)
+
+    async def async_test_speaker(self, device_id: str) -> None:
+        """Explicit test: emit ~0.5 s of quiet tone to a camera's speaker.
+
+        No user microphone is ever opened. This is a hardware validation
+        path, NOT the native Home Assistant live talkback/WebRTC feature.
+        """
+        from .ptz import supports_ptz
+        from .talk import CloudTalkClient, SAMPLES_PER_BLOCK, SAMPLE_RATE
+
+        if self._closed or self._closing_controls:
+            raise CameraUnavailableError("The V380 account is closed")
+        if (device_id in self._moving_devices or device_id in self._restarting_devices
+                or device_id in self._lighting_devices or device_id in self._talking_devices):
+            raise CloudError("Another control request is in progress for this camera")
+        self._talking_devices.add(device_id)
+        task = asyncio.current_task()
+        if task is not None:
+            self._control_tasks.add(task)
+        talk = None
+        try:
+            await self._ensure_login()
+            device = await self._device(device_id)
+            if self._closed or self._closing_controls or device.online is False:
+                raise CameraUnavailableError("The camera is unavailable for speaker test")
+            if not supports_ptz(device):
+                raise UnsupportedError("The camera needs another cloud talk protocol")
+            metadata = dict(device.metadata, device_id=device.device_id)
+            state = self._relay_states.setdefault(device_id, RelayState())
+            talk = CloudTalkClient(
+                metadata, device_password(metadata), relay_state=state, audio=False
+            )
+            self._control_sessions.add(talk)
+            try:
+                await talk.async_open_talk()
+                for block in range(8):
+                    # 0.505 seconds, <5% digital amplitude; only after a
+                    # deliberate HA button press. Does not record a microphone.
+                    pcm = struct.pack(
+                        "<505h",
+                        *(int(1200 * math.sin(2 * math.pi * 660 *
+                           (block * SAMPLES_PER_BLOCK + n) / SAMPLE_RATE))
+                          for n in range(SAMPLES_PER_BLOCK)),
+                    )
+                    await talk.async_send_pcm(pcm)
+            except AuthError:
+                raise CloudError("Camera speaker credentials were rejected") from None
+        finally:
+            if talk is not None:
+                await talk.async_close()
+                self._control_sessions.discard(talk)
+            self._talking_devices.discard(device_id)
             if task is not None:
                 self._control_tasks.discard(task)
 
@@ -361,6 +419,7 @@ class V380CloudClient(AccountClient):
         self._restarting_devices.clear()
         self._moving_devices.clear()
         self._lighting_devices.clear()
+        self._talking_devices.clear()
         self.light_modes.clear()
         tasks = [task for task in self._media_tasks if task is not asyncio.current_task()]
         for task in tasks:
