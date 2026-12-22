@@ -105,12 +105,33 @@
     },
     "restart_uncertain": {
       "message": "The restart request may have reached the camera, but its result is unknown. Check the camera before trying again."
+    },
+    "ptz_unavailable": {
+      "message": "The V380 camera is unavailable for PTZ control."
+    },
+    "unsupported_ptz": {
+      "message": "This camera does not use a V380 legacy PTZ protocol supported by this integration."
+    },
+    "ptz_failed": {
+      "message": "The camera's PTZ command could not be completed or confirmed."
     }
   },
   "entity": {
     "button": {
       "restart": {
         "name": "Restart"
+      },
+      "ptz_up": {
+        "name": "Move up"
+      },
+      "ptz_down": {
+        "name": "Move down"
+      },
+      "ptz_left": {
+        "name": "Move left"
+      },
+      "ptz_right": {
+        "name": "Move right"
       }
     }
   }

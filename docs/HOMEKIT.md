@@ -75,10 +75,17 @@ HKSV will not start triggered recordings until motion events are supplied.
 
 ## PTZ / camera movement
 
-The existing V380 Cloud control implementation only supports a bounded cloud
-**Restart** action for eligible legacy cameras. It does **not** implement
-cloud pan, tilt, zoom, stop, or preset commands. Do not send guessed packets
-to a working camera.
+V380 Pro has **native** pan/tilt support on compatible models. The optional
+legacy V380 Cloud integration now exposes **Move up/down/left/right** button
+entities, which each send a short PTZ pulse and then stop over a separate cloud
+connection. These commands still require on-camera testing; cloud PTZ is not
+available for newer key-exchange cameras. Zoom/presets are not implemented.
+
+The camera's native **motion sensor** also exists, but this integration has
+not yet recovered the authenticated vendor motion-event feed. An alarm
+configuration value is not proof of an active detection event, so the integration
+must not synthesize motion. HomeKit Secure Video still needs a real motion
+entity until this is implemented.
 
 The Apple Home camera viewer does not offer a generic native PTZ interface.
 If this particular camera separately supports local ONVIF PTZ, configure it
@@ -99,8 +106,9 @@ a claim that this integration can move the camera today.
   first seconds of motion may be missing.
 - **H.265 feed:** Native HKSV H.264 copy does not apply; transcode or choose a
   device-generated H.264 stream if available.
-- **No PTZ controls:** This is expected for the current cloud protocol client.
-  Home Assistant's separate ONVIF action works only on compatible cameras.
+- **No PTZ movement:** Confirm your device is on the legacy cloud transport.
+  PTZ actions are limited-duration requests and have not yet been validated
+  with your specific firmware. ONVIF is optional and model-dependent.
 
 Primary references:
 - [Home Assistant HomeKit Bridge documentation](https://www.home-assistant.io/integrations/homekit/)

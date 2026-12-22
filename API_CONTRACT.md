@@ -75,3 +75,9 @@ Wi-Fi action is currently exposed. See [control evidence](research/DEVICE_CONTRO
 API references: [camera entities](https://developers.home-assistant.io/docs/core/entity/camera),
 [media sources](https://developers.home-assistant.io/docs/core/platform/media_source),
 [config flows](https://contributors.home-assistant.io/core/integrations/config-flow/).
+
+Native V380 Pro cameras can support motion detection and PTZ. The legacy
+cloud client now sends short 0xAA PTZ directional pulses over a separate
+mode-1022 forwarding connection; actual physical movement is not acknowledged.
+The camera's vendor cloud motion-alarm feed is **not** integrated, so a linked
+motion entity is still required for Apple HomeKit Secure Video recording.
