@@ -114,6 +114,15 @@
     },
     "ptz_failed": {
       "message": "The camera's PTZ command could not be completed or confirmed."
+    },
+    "light_unavailable": {
+      "message": "The V380 floodlight is not available for cloud control."
+    },
+    "unsupported_light": {
+      "message": "This camera does not use a V380 legacy floodlight protocol supported by this integration."
+    },
+    "light_failed": {
+      "message": "The floodlight request could not be completed or confirmed."
     }
   },
   "entity": {
@@ -132,6 +141,16 @@
       },
       "ptz_right": {
         "name": "Move right"
+      }
+    },
+    "light": {
+      "floodlight": {
+        "name": "Floodlight"
+      }
+    },
+    "select": {
+      "floodlight_mode": {
+        "name": "Floodlight mode"
       }
     }
   }

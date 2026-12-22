@@ -1,5 +1,18 @@
 # Changes
 
+## 1.0.2 candidate — cloud floodlight control (unverified on hardware)
+
+- Add legacy cloud mode command (0xc4) for floodlight On/Off/Auto.
+- Expose Home Assistant Light entity (manual On/Off) and Select entity
+  (On/Off/Auto) on the camera's existing device; HomeKit can expose the light.
+- Keep physical light output unknown in Auto mode and do not infer motion events.
+  The last requested mode is an assumed state and is not hardware readback.
+- Use isolated authenticated cloud relay, do not replay uncertain mode writes,
+  and serialize floodlight operations with camera PTZ and restart.
+- Do not modify the working camera live video, audio, PTZ, or recordings.
+- No two-way talk-back or V380 cloud alarm-event retrieval in this candidate.
+
+
 ## 1.0.1 — 22 December 2026
 
 - Allow supported V380 legacy microphone audio in the cloud forwarder.

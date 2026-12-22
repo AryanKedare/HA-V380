@@ -1,4 +1,4 @@
-# V380 Cloud for Home Assistant — 1.0.1
+# V380 Cloud for Home Assistant — 1.0.2 (light-control candidate)
 
 A Home Assistant integration with a working cloud camera path and a documented set of supported protocols. Originally built from static analysis of supplied
 V380 Pro **2.2.90** APKs. It signs in to the V380 cloud account, creates camera
@@ -58,7 +58,8 @@ sh install.sh --source . --config-dir /config
 ```
 
 Restart Home Assistant afterward and retain the existing integration entry.
-The online installer now defaults to the **merged 1.0.1 release**. You can still
+The online installer on `main` defaults to the **merged 1.0.1 release**. This branch
+requires `--ref feature/native-cloud-floodlight` to test. You can still
 install a specific version using `--ref REF`.
 
 Download [install.sh](install.sh) and run it in your Home Assistant terminal:
@@ -95,6 +96,22 @@ To install manually:
 5. Enter the same email/phone account and password used for regular V380 Pro
    sign-in. For a phone account, use the country-code/account format used by the
    app. Enter the account password directly in Home Assistant.
+
+## Camera floodlight (candidate cloud implementation)
+
+The app's native floodlight has **Auto**, **On**, and **Off** modes. Candidate
+legacy cloud cameras now get a `light.*_floodlight` entity for manual On/Off
+(also exposed to Apple Home through HomeKit Bridge) and a
+`select.*_floodlight_mode` entity to restore motion-triggered **Auto**.
+The commands use the same separate authenticated cloud relay used by the
+working PTZ controls; live video/audio are unchanged.
+
+The modes are **optimistic command state**. The vendor protocol does not
+report physical light output or confirm a successful change. The light entity
+is unknown while Auto mode is selected, because the spotlight can switch on
+and off with camera detection. After restart the mode is unknown until
+you send a new command. Do not equate floodlight state with native motion
+events. Testing is required on your device before release.
 
 ## Pan and tilt (legacy cameras; hardware verification required)
 
