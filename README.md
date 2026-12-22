@@ -1,11 +1,11 @@
-# V380 Cloud for Home Assistant — experimental 0.1.9
+# V380 Cloud for Home Assistant — 1.0.0
 
-A custom Home Assistant integration built from static analysis of the supplied
+A Home Assistant integration with a working cloud camera path and a documented set of supported protocols. Originally built from static analysis of supplied
 V380 Pro **2.2.90** APKs. It signs in to the V380 cloud account, creates camera
 entities, and exposes saved cloud footage through Home Assistant's Media browser.
 A local camera IP address or Android runtime is not required.
 
-Version 0.1.9 adds an experimental cloud **Restart** button, reconstructed from
+The existing cloud **Restart** button (introduced in 0.1.9) was reconstructed from
 the publisher-signed V380 Pro **2.2.92** APK. It reads current settings before
 rebooting and requires protocol 31, advertised reboot support and no configured
 power timers. Actual camera reboot remains unverified. See
@@ -25,9 +25,28 @@ Their saved cloud recordings can still be supported independently.
 The current full suite passes on Home Assistant Core 2026.11.0 and Python
 3.14.10. Real camera, network and browser longevity still need verification.
 
+
+## Apple Home and iCloud+ recording (Home Assistant 2026.12+)
+
+Home Assistant **2026.12** adds native **HomeKit Secure Video** support. The existing
+V380 camera entity can be exported as a separate HomeKit **camera accessory** and
+configured for iCloud+ recordings without replacing this integration's working
+cloud stream. **A real motion sensor is required**: V380 Cloud does not currently
+publish camera motion events. Pair an existing Home Assistant motion entity with
+the camera using HomeKit's `linked_motion_sensor` option; simply enabling the
+camera alone will not create motion-triggered recordings.
+
+For exact Apple Home, HomeKit Secure Video and motion sensor setup steps, plus
+important limits for pan/tilt controls, see **[Apple Home setup](docs/HOMEKIT.md)**.
+Cloud PTZ commands are not implemented or advertised as supported; the Apple
+Home app does not directly offer camera pan/tilt controls. If your model also
+supports a separate ONVIF integration, Home Assistant can expose validated
+PTZ scripts as ordinary HomeKit switches. The existing V380 live/recording
+pipeline remains unchanged by this release.
+
 ## Install
 
-To install this Restart update from its extracted source bundle, run in that
+To install this release from its extracted source bundle, run in that
 source directory:
 
 ```sh
@@ -35,8 +54,8 @@ sh install.sh --source . --config-dir /config
 ```
 
 Restart Home Assistant afterward and retain the existing integration entry.
-The online installer below remains pinned to the **0.1.8 baseline**; it does not
-install the Restart update unless you select a ref containing this change.
+The online installer remains pinned to the **0.1.8 baseline** for backward
+compatibility. Choose a newer ref explicitly to install this release.
 
 Download [install.sh](install.sh) and run it in your Home Assistant terminal:
 

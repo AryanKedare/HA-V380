@@ -1,5 +1,20 @@
 # Changes
 
+## 1.0.0 — 22 December 2026
+
+- Present the working V380 Cloud integration without a blanket Experimental label.
+  Preserve the existing cloud video pipeline, authentication and recovery logic.
+- Include the supplied V380 brand icon using Home Assistant's local custom
+  integration branding directory (`brand/icon.png`, Core 2026.3+).
+- Document native HomeKit Secure Video recording on Home Assistant 2026.12+,
+  camera accessory mode, iCloud+ requirements and motion-sensor linking.
+- Clearly distinguish supported streaming from missing cloud motion-event and
+  PTZ protocols. No synthetic motion events or unverified control packets are
+  sent; Apple Home has no native camera pan/tilt controller.
+
+This is a non-streaming-change release. Vendor cloud motion, cloud PTZ and actual
+HKSV operation with the user's camera remain future validation work.
+
 ## 0.1.9 — 12 December 2026
 
 - Add a configuration-category Restart button for legacy cloud cameras. The

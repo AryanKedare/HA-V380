@@ -1,8 +1,9 @@
 # Home Assistant adapter contract
 
-This adapter targets Home Assistant Core 2026.11.0. It remains experimental.
-Direct cloud live decoding is user-confirmed on one AWT3710D camera; Home
-Assistant/browser playback and saved recordings remain unverified.
+The cloud adapter was validated against Home Assistant Core 2026.11.0 and is
+maintained as V380 Cloud. Actual camera compatibility is firmware-dependent.
+The existing user's cloud stream is working; the documented single-device
+historical tests do not establish support for all V380 models.
 The protocol client must supply genuine playable sources; unsupported variants
 must raise `UnsupportedError` rather than return guessed or placeholder URLs.
 
