@@ -21,7 +21,7 @@ from .api import AuthError, CloudDevice, CloudError, V380CloudClient
 from .const import CONF_ALLOW_INSECURE_HTTP, DEFAULT_UPDATE_INTERVAL_SECONDS, DOMAIN, NAME
 
 _LOGGER = logging.getLogger(__name__)
-PLATFORMS = [Platform.CAMERA, Platform.BUTTON, Platform.LIGHT, Platform.SELECT]
+PLATFORMS = [Platform.CAMERA, Platform.BUTTON, Platform.LIGHT, Platform.SELECT, Platform.SENSOR]
 
 
 class V380CloudCoordinator(DataUpdateCoordinator[dict[str, CloudDevice]]):

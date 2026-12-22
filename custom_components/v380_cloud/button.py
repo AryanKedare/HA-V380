@@ -15,6 +15,7 @@ from .api import AuthError, CameraUnavailableError, CloudDevice, CloudError, Uns
 from .const import DOMAIN
 from .control import RestartUncertainError, supports_restart
 from .ptz import supports_ptz
+from .alarm_v2 import supports_alarm_probe
 
 PARALLEL_UPDATES = 0
 
@@ -57,6 +58,20 @@ async def async_setup_entry(
 
     async_add_ptz_buttons()
     entry.async_on_unload(coordinator.async_add_listener(async_add_ptz_buttons))
+
+    alarm_known: set[str] = set()
+
+    @callback
+    def async_add_alarm_probe_buttons() -> None:
+        devices = [
+            device for device_id, device in coordinator.data.items()
+            if device_id not in alarm_known and supports_alarm_probe(device_id)
+        ]
+        alarm_known.update(device.device_id for device in devices)
+        async_add_entities(V380AlarmProbeButton(entry, device) for device in devices)
+
+    async_add_alarm_probe_buttons()
+    entry.async_on_unload(coordinator.async_add_listener(async_add_alarm_probe_buttons))
 
 
 class V380RestartButton(CoordinatorEntity[V380CloudCoordinator], ButtonEntity):
@@ -187,3 +202,56 @@ class V380PTZButton(CoordinatorEntity[V380CloudCoordinator], ButtonEntity):
             raise HomeAssistantError(
                 translation_domain=DOMAIN, translation_key="ptz_failed"
             ) from None
+
+class V380AlarmProbeButton(CoordinatorEntity[V380CloudCoordinator], ButtonEntity):
+    """User-triggered, read-only cloud event-schema diagnostic."""
+
+    _attr_has_entity_name = True
+    _attr_translation_key = "probe_cloud_alarms"
+    _attr_icon = "mdi:bell-check-outline"
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(self, entry: V380ConfigEntry, device: CloudDevice) -> None:
+        super().__init__(entry.runtime_data.coordinator, context=device.device_id)
+        self._entry = entry
+        self._device_id = device.device_id
+        base = f"{entry.runtime_data.account_id}_{device.device_id}"
+        self._attr_unique_id = f"{base}_probe_cloud_alarms"
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, base)}, manufacturer="V380", name=device.name
+        )
+
+    @property
+    def available(self) -> bool:
+        client = self._entry.runtime_data.client
+        device = client.devices.get(self._device_id)
+        return bool(
+            client.cached_devices_available
+            and device is not None
+            and device.online is not False
+            and supports_alarm_probe(self._device_id)
+        )
+
+    async def async_press(self) -> None:
+        if not self.available:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="alarm_probe_unavailable"
+            )
+        try:
+            await self._entry.runtime_data.client.async_probe_alarm_feed(
+                self._device_id
+            )
+        except AuthError:
+            self._entry.async_start_reauth(self.hass)
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="invalid_auth"
+            ) from None
+        except UnsupportedError:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="alarm_probe_unsupported"
+            ) from None
+        except (CameraUnavailableError, CloudError, TimeoutError, OSError):
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="alarm_probe_failed"
+            ) from None
+        self.coordinator.async_update_listeners()

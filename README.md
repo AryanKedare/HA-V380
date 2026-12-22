@@ -1,4 +1,4 @@
-# V380 Cloud for Home Assistant — 1.0.2
+# V380 Cloud for Home Assistant — 1.0.3 (cloud alarm probe candidate)
 
 A Home Assistant integration with a working cloud camera path and a documented set of supported protocols. Originally built from static analysis of supplied
 V380 Pro **2.2.90** APKs. It signs in to the V380 cloud account, creates camera
@@ -95,6 +95,27 @@ To install manually:
 5. Enter the same email/phone account and password used for regular V380 Pro
    sign-in. For a phone account, use the country-code/account format used by the
    app. Enter the account password directly in Home Assistant.
+
+## Native cloud alarm-history protocol probe (1.0.3 candidate)
+
+The V380 Pro APK's newer **account-scoped V2 event history** is documented
+at `https://alarmlist.av380.net/api/v2/data/alarm/list`. An opt-in,
+read-only **Test cloud alarm feed** diagnostic button now checks your
+own camera with the existing authenticated V380 account. No separate
+credentials or local IP address are required.
+
+The paired **Cloud alarm feed diagnostic** sensor records only a sanitized
+status (`not_run`, `empty` or `events`), event count (max 20) and
+the names of response fields (never event values, photos, messages or tokens).
+
+**This is not yet a motion binary sensor.** We still need a sample of the
+actual response *schema* to map event types and timestamps without generating
+false alerts. If the diagnostic reports events, share only the sanitized
+`event_fields` attribute. The code never logs or persists raw event data.
+
+Install this draft with `sh install.sh --ref feature/native-cloud-alarm-probe
+--config-dir /config` on a backed-up HA. The default `main` installer
+continues to use stable 1.0.2.
 
 ## Camera floodlight (cloud control)
 

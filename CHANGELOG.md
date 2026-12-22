@@ -1,5 +1,16 @@
 # Changes
 
+## 1.0.3 candidate — private cloud alarm-history probe
+
+- Implement read-only account-scoped V2 alarm list signing and bounded request,
+  validated against independent V380 Pro APK analysis.
+- Add explicit diagnostic button and sanitized status sensor to distinguish
+  an empty validated feed from an unsupported API or protocol.
+- Do not persist alarm contents, tokens, private messages or image URLs.
+- Do not manufacture motion binary sensor events without confirmed type mapping.
+- Leave existing 1.0.2 HLS audio/video, PTZ, floodlight and recordings unchanged.
+
+
 ## 1.0.2 — 22 December 2026: native cloud floodlight control
 
 - Add legacy cloud mode command (0xc4) for floodlight On/Off/Auto.

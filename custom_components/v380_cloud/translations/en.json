@@ -123,6 +123,15 @@
     },
     "light_failed": {
       "message": "The floodlight request could not be completed or confirmed."
+    },
+    "alarm_probe_unavailable": {
+      "message": "The V380 cloud account or camera is not available for alarm diagnostics."
+    },
+    "alarm_probe_unsupported": {
+      "message": "The V380 cloud alarm endpoint rejected this account or response format."
+    },
+    "alarm_probe_failed": {
+      "message": "The V380 cloud alarm query failed or returned invalid data."
     }
   },
   "entity": {
@@ -141,6 +150,9 @@
       },
       "ptz_right": {
         "name": "Move right"
+      },
+      "probe_cloud_alarms": {
+        "name": "Test cloud alarm feed"
       }
     },
     "light": {
@@ -151,6 +163,11 @@
     "select": {
       "floodlight_mode": {
         "name": "Floodlight mode"
+      }
+    },
+    "sensor": {
+      "cloud_alarm_probe": {
+        "name": "Cloud alarm feed diagnostic"
       }
     }
   }

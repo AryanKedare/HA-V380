@@ -52,6 +52,7 @@ class V380CloudClient(AccountClient):
         self._moving_devices: set[str] = set()
         self._lighting_devices: set[str] = set()
         self.light_modes: dict[str, str] = {}
+        self.alarm_probe_results: dict[str, dict[str, Any]] = {}
         self._closing_controls = False
 
     @property
@@ -311,6 +312,18 @@ class V380CloudClient(AccountClient):
             if task is not None:
                 self._control_tasks.discard(task)
 
+    async def async_probe_alarm_feed(self, device_id: str) -> dict[str, Any]:
+        """Explicit read-only cloud alarm-history probe, with sanitized results.
+
+        Do not derive a motion state from a result until the real event
+        schema and detection type have been independently validated.
+        """
+        from .alarm_v2 import async_probe_alarm_feed
+
+        summary = await async_probe_alarm_feed(self, device_id)
+        self.alarm_probe_results[device_id] = summary
+        return dict(summary)
+
     def _recordings(self) -> Any:
         if self._recordings_client is None:
             from .recordings import CloudRecordings
@@ -362,6 +375,7 @@ class V380CloudClient(AccountClient):
         self._moving_devices.clear()
         self._lighting_devices.clear()
         self.light_modes.clear()
+        self.alarm_probe_results.clear()
         tasks = [task for task in self._media_tasks if task is not asyncio.current_task()]
         for task in tasks:
             task.cancel()
