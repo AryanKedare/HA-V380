@@ -1,4 +1,4 @@
-# V380 Cloud for Home Assistant — 1.0.0
+# V380 Cloud for Home Assistant — 1.0.1
 
 A Home Assistant integration with a working cloud camera path and a documented set of supported protocols. Originally built from static analysis of supplied
 V380 Pro **2.2.90** APKs. It signs in to the V380 cloud account, creates camera
@@ -41,8 +41,8 @@ important limits for pan/tilt controls, see **[Apple Home setup](docs/HOMEKIT.md
 Native V380 Pro motion detection and pan/tilt do exist on compatible cameras.
 This integration now contains candidate **legacy cloud PTZ movement buttons**
 on a separate short-lived authenticated connection; the exact motion and stop
-packets are based on documented V380 protocols but **have not been verified on
-your physical camera**. Cloud alarm-event retrieval is not yet implemented,
+packets are based on documented V380 protocols and have been confirmed working with one user's camera. Compatibility with
+other camera models is not guaranteed. Cloud alarm-event retrieval is not yet implemented,
 so native motion cannot currently trigger iCloud recording. The Apple Home app
 does not directly offer a camera PTZ joystick; include the directional buttons
 as HomeKit switches where supported. The existing V380 live/recording pipeline
@@ -58,8 +58,8 @@ sh install.sh --source . --config-dir /config
 ```
 
 Restart Home Assistant afterward and retain the existing integration entry.
-The online installer remains pinned to the **0.1.8 baseline** for backward
-compatibility. Choose a newer ref explicitly to install this release.
+The online installer now defaults to the **merged 1.0.1 release**. You can still
+install a specific version using `--ref REF`.
 
 Download [install.sh](install.sh) and run it in your Home Assistant terminal:
 
@@ -67,7 +67,7 @@ Download [install.sh](install.sh) and run it in your Home Assistant terminal:
 sh install.sh --config-dir /config
 ```
 
-The installer downloads the pinned 0.1.8 commit by default. It needs `curl`
+The installer downloads the pinned 1.0.1 release commit by default. It needs `curl`
 or `wget` and `unzip`. Change `--config-dir` for a different configuration path;
 the directory must already contain `configuration.yaml`. Existing component
 files are backed up under `.v380-cloud-backups` in that config directory.
@@ -300,11 +300,11 @@ not change the camera's settings.
 | Login rejected | Check the regular cloud account/password and phone account format. Social login is not implemented. |
 | Camera appears but live transport is unsupported | The account may contain a newer key-exchange camera. Its live protocol needs further work; check recordings separately. |
 | Live fails to start | Regional routing, firmware framing or device authentication may differ. Capture the error and camera software/firmware version for diagnosis. |
-| Live repeatedly times out / reload restores video | Install 0.1.8 and restart Home Assistant. Relay history survives reconnects, and startup timeouts allow a bounded automatic session refresh. If it persists, share the sanitized last_live_failure diagnostic. |
+| Live repeatedly times out / reload restores video | Install 1.0.1 and restart Home Assistant. Relay history survives reconnects, and startup timeouts allow a bounded automatic session refresh. If it persists, share the sanitized last_live_failure diagnostic. |
 | HA live URL returns 401 / 404 | A local playback authorization or route lookup failed. Version 0.1.4 fixes renewal and cached-stream reuse, and makes temporary reload failures retryable. A persistent 404 still needs account/camera availability checks. |
-| Failed to start WebRTC stream | Install 0.1.8, restart HA and refresh the dashboard. V380 advertises HLS only. Use the built-in camera view if a custom card explicitly forces WebRTC. |
+| Failed to start WebRTC stream | Install 1.0.1, restart HA and refresh the dashboard. V380 advertises HLS only. Use the built-in camera view if a custom card explicitly forces WebRTC. |
 | Camera missing / playback proxy not ready | Version 0.1.6 recovers incomplete catalogs automatically. If a camera remains absent, confirm its account membership in V380 Pro and check integration diagnostics. An uninitialized local proxy still needs the entry to finish setup. |
-| Camera works after reload, then disappears | Install 0.1.8. Partial catalog replies retain known cameras, and a suddenly empty catalog gets one automatic session refresh. Integration diagnostics include catalog completeness, response result and recovery counts. |
+| Camera works after reload, then disappears | Install 1.0.1. Partial catalog replies retain known cameras, and a suddenly empty catalog gets one automatic session refresh. Integration diagnostics include catalog completeness, response result and recovery counts. |
 | Immediate exit / HLS format not configured | Install 0.1.8 and restart HA. Renewal keeps active video running, and old-worker cleanup is isolated from new viewers. Persistent upstream failure is reported with sanitized phase/stage/result diagnostics. |
 | Recording requires legacy HTTP | Use the explicit Reconfigure preference described above. |
 | No dates | Confirm this account can view saved cloud recordings in V380 Pro. |

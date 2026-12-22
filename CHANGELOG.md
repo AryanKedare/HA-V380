@@ -1,6 +1,6 @@
 # Changes
 
-## 1.0.1 — 22 December 2026 (audio branch, not yet hardware-verified)
+## 1.0.1 — 22 December 2026
 
 - Allow supported V380 legacy microphone audio in the cloud forwarder.
 - Decode self-contained encrypted 8-kHz IMA-ADPCM blocks (protocol 31+),
@@ -9,7 +9,10 @@
   alongside the **unchanged** video track in MPEG-TS/HLS.
 - Do not let unsupported audio break the already-working camera stream.
 - Document HomeKit Bridge's separate `support_audio: true` requirement.
-- Does not implement two-way talk or claim real-hardware audio validation.
+- Does not implement two-way talk. A user confirms the installed camera's
+  existing video, PTZ controls and live audio work with these changes.
+  This is device-specific user verification, not a full HA automated-suite pass.
+- Update the installer default reference to the merged 1.0.1 snapshot.
 
 
 ## 1.0.0 — 22 December 2026

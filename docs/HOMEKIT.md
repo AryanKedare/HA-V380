@@ -87,7 +87,7 @@ HKSV will not start triggered recordings until motion events are supplied.
 V380 Pro has **native** pan/tilt support on compatible models. The optional
 legacy V380 Cloud integration now exposes **Move up/down/left/right** button
 entities, which each send a short PTZ pulse and then stop over a separate cloud
-connection. These commands still require on-camera testing; cloud PTZ is not
+connection. The commands have been confirmed working on one user's camera, but are not
 available for newer key-exchange cameras. Zoom/presets are not implemented.
 
 The camera's native **motion sensor** also exists, but this integration has
