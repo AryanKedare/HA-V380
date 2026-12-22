@@ -1,4 +1,4 @@
-"""Constants for the experimental V380 Cloud integration."""
+"""Constants for the V380 Cloud integration."""
 
 DOMAIN = "v380_cloud"
 NAME = "V380 Cloud"

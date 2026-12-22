@@ -1,10 +1,10 @@
 {
-  "title": "V380 Cloud (Experimental)",
+  "title": "V380 Cloud",
   "config": {
     "step": {
       "user": {
         "title": "Connect V380 Cloud",
-        "description": "Enter your V380 Pro cloud account credentials. Cloud protocol support is experimental. Camera credentials used for a local connection are different from cloud account credentials.",
+        "description": "Enter your V380 Pro cloud account credentials. The camera uses the V380 Pro cloud account. Local camera credentials are different from cloud account credentials.",
         "data": {
           "username": "Cloud account",
           "password": "Cloud account password",
@@ -48,7 +48,7 @@
     "error": {
       "invalid_auth": "The cloud account or password was rejected.",
       "cannot_connect": "Unable to connect to V380 Cloud. Check your internet connection and try again.",
-      "unsupported_protocol": "This cloud account uses a protocol this experimental integration cannot yet support."
+      "unsupported_protocol": "This cloud account uses a protocol this integration cannot yet support."
     },
     "abort": {
       "already_configured": "This cloud account is already configured.",
@@ -77,10 +77,10 @@
       "message": "Camera credentials could not be read from V380 Cloud. Reload the integration to refresh the camera metadata."
     },
     "unsupported_live": {
-      "message": "Live cloud video uses a transport this experimental integration cannot yet play."
+      "message": "Live cloud video uses a transport this integration cannot yet play."
     },
     "unsupported_recordings": {
-      "message": "This cloud recording format or API is not yet supported by the experimental integration."
+      "message": "This cloud recording format or API is not yet supported by the integration."
     },
     "account_unavailable": {
       "message": "This V380 cloud account is not currently loaded."

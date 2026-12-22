@@ -1,7 +1,7 @@
 """Connect V380 cloud accounts to Home Assistant.
 
-Cloud protocol support is experimental. This module never substitutes local
-camera URLs for a cloud operation that the protocol client cannot perform.
+Camera support is limited to the cloud protocols implemented by this integration.
+Unsupported operations never substitute guessed local camera URLs.
 """
 
 from __future__ import annotations

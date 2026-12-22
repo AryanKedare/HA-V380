@@ -1,5 +1,10 @@
 # Home Assistant boundary
 
+For Home Assistant 2026.12+, cameras can be exported to Apple's Home app using
+HomeKit Bridge in accessory mode, and can record with HomeKit Secure Video when a
+separate motion sensor is linked. See [Apple Home setup](HOMEKIT.md). The V380
+cloud integration does not currently expose motion detection or PTZ movement.
+
 The integration targets **Home Assistant Core 2026.11.0**. Current tests use
 actual HA authentication, HTTP and the stream worker to generate HLS from
 synthetic camera video. Direct cloud decoding is user-confirmed on one AWT3710D.
