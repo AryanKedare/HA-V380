@@ -1,4 +1,4 @@
-# V380 Cloud for Home Assistant — 1.0.2 (light-control candidate)
+# V380 Cloud for Home Assistant — 1.0.2
 
 A Home Assistant integration with a working cloud camera path and a documented set of supported protocols. Originally built from static analysis of supplied
 V380 Pro **2.2.90** APKs. It signs in to the V380 cloud account, creates camera
@@ -58,9 +58,8 @@ sh install.sh --source . --config-dir /config
 ```
 
 Restart Home Assistant afterward and retain the existing integration entry.
-The online installer on `main` defaults to the **merged 1.0.1 release**. This branch
-requires `--ref feature/native-cloud-floodlight` to test. You can still
-install a specific version using `--ref REF`.
+The online installer on `main` defaults to the **merged 1.0.2 release**.
+You can install a specific version using `--ref REF`.
 
 Download [install.sh](install.sh) and run it in your Home Assistant terminal:
 
@@ -68,7 +67,7 @@ Download [install.sh](install.sh) and run it in your Home Assistant terminal:
 sh install.sh --config-dir /config
 ```
 
-The installer downloads the pinned 1.0.1 release commit by default. It needs `curl`
+The installer downloads the pinned 1.0.2 release commit by default. It needs `curl`
 or `wget` and `unzip`. Change `--config-dir` for a different configuration path;
 the directory must already contain `configuration.yaml`. Existing component
 files are backed up under `.v380-cloud-backups` in that config directory.
@@ -97,7 +96,7 @@ To install manually:
    sign-in. For a phone account, use the country-code/account format used by the
    app. Enter the account password directly in Home Assistant.
 
-## Camera floodlight (candidate cloud implementation)
+## Camera floodlight (cloud control)
 
 The app's native floodlight has **Auto**, **On**, and **Off** modes. Candidate
 legacy cloud cameras now get a `light.*_floodlight` entity for manual On/Off
@@ -111,7 +110,8 @@ report physical light output or confirm a successful change. The light entity
 is unknown while Auto mode is selected, because the spotlight can switch on
 and off with camera detection. After restart the mode is unknown until
 you send a new command. Do not equate floodlight state with native motion
-events. Testing is required on your device before release.
+events. On/Off/Auto controls were confirmed working by one camera owner;
+other firmware may behave differently.
 
 ## Pan and tilt (legacy cameras; hardware verification required)
 

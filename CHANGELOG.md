@@ -1,6 +1,6 @@
 # Changes
 
-## 1.0.2 candidate — cloud floodlight control (unverified on hardware)
+## 1.0.2 — 22 December 2026: native cloud floodlight control
 
 - Add legacy cloud mode command (0xc4) for floodlight On/Off/Auto.
 - Expose Home Assistant Light entity (manual On/Off) and Select entity
@@ -10,7 +10,11 @@
 - Use isolated authenticated cloud relay, do not replay uncertain mode writes,
   and serialize floodlight operations with camera PTZ and restart.
 - Do not modify the working camera live video, audio, PTZ, or recordings.
-- No two-way talk-back or V380 cloud alarm-event retrieval in this candidate.
+- On/Off/Auto commands were confirmed working by a camera owner. This is
+  hardware feedback, not full compatibility testing across V380 devices.
+- The default installer now points to the merged 1.0.2 source snapshot.
+- Two-way talkback and native V380 cloud alarm-event retrieval remain separate
+  unimplemented features.
 
 
 ## 1.0.1 — 22 December 2026
