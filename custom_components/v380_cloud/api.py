@@ -15,6 +15,7 @@ if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
     from .control import CloudControlClient
     from .ptz import CloudPTZClient
+    from .light_control import CloudLightClient
 
 
 class CameraUnavailableError(CloudError):
@@ -45,10 +46,12 @@ class V380CloudClient(AccountClient):
         self._live_recovery_lock = asyncio.Lock()
         self._live_recovery_after = 0.0
         self.live_session_recovery_attempts = 0
-        self._control_sessions: set[CloudControlClient | CloudPTZClient] = set()
+        self._control_sessions: set[CloudControlClient | CloudPTZClient | CloudLightClient] = set()
         self._control_tasks: set[asyncio.Task[Any]] = set()
         self._restarting_devices: set[str] = set()
         self._moving_devices: set[str] = set()
+        self._lighting_devices: set[str] = set()
+        self.light_modes: dict[str, str] = {}
         self._closing_controls = False
 
     @property
@@ -189,7 +192,7 @@ class V380CloudClient(AccountClient):
 
         if self._closed or self._closing_controls:
             raise CameraUnavailableError("The V380 account is closed")
-        if device_id in self._restarting_devices or device_id in self._moving_devices:
+        if device_id in self._restarting_devices or device_id in self._moving_devices or device_id in self._lighting_devices:
             raise CloudError("Another control request is in progress for this camera")
         # Acquire before the first await: concurrent button presses must not
         # prepare two parameter writes against the same settings snapshot.
@@ -232,7 +235,7 @@ class V380CloudClient(AccountClient):
             raise UnsupportedError("Stop is sent automatically after every pulse")
         if self._closed or self._closing_controls:
             raise CameraUnavailableError("The V380 account is closed")
-        if device_id in self._restarting_devices or device_id in self._moving_devices:
+        if device_id in self._restarting_devices or device_id in self._moving_devices or device_id in self._lighting_devices:
             raise CloudError("Another control request is in progress for this camera")
         self._moving_devices.add(device_id)
         task = asyncio.current_task()
@@ -263,6 +266,48 @@ class V380CloudClient(AccountClient):
                 await control.async_close()
                 self._control_sessions.discard(control)
             self._moving_devices.discard(device_id)
+            if task is not None:
+                self._control_tasks.discard(task)
+
+    async def async_light_mode(self, device_id: str, mode: str) -> None:
+        """Request the native V380 floodlight mode over its cloud forwarding path."""
+        from .light_control import CloudLightClient, light_packet, supports_light
+
+        light_packet(mode)
+        if self._closed or self._closing_controls:
+            raise CameraUnavailableError("The V380 account is closed")
+        if (device_id in self._moving_devices or device_id in self._restarting_devices
+                or device_id in self._lighting_devices):
+            raise CloudError("Another control request is in progress for this camera")
+        self._lighting_devices.add(device_id)
+        task = asyncio.current_task()
+        if task is not None:
+            self._control_tasks.add(task)
+        control = None
+        try:
+            await self._ensure_login()
+            device = await self._device(device_id)
+            if self._closed or self._closing_controls or device.online is False:
+                raise CameraUnavailableError("The camera is unavailable for light control")
+            if not supports_light(device):
+                raise UnsupportedError("The camera needs another floodlight protocol")
+            metadata = dict(device.metadata, device_id=device.device_id)
+            state = self._relay_states.setdefault(device_id, RelayState())
+            control = CloudLightClient(
+                metadata, device_password(metadata), relay_state=state, audio=False
+            )
+            self._control_sessions.add(control)
+            try:
+                await control.async_set_mode(mode)
+            except AuthError:
+                raise CloudError("Camera control credentials were rejected") from None
+            # This is the last *requested* mode, not a readback from hardware.
+            self.light_modes[device_id] = mode
+        finally:
+            if control is not None:
+                await control.async_close()
+                self._control_sessions.discard(control)
+            self._lighting_devices.discard(device_id)
             if task is not None:
                 self._control_tasks.discard(task)
 
@@ -315,6 +360,8 @@ class V380CloudClient(AccountClient):
         self._control_tasks.clear()
         self._restarting_devices.clear()
         self._moving_devices.clear()
+        self._lighting_devices.clear()
+        self.light_modes.clear()
         tasks = [task for task in self._media_tasks if task is not asyncio.current_task()]
         for task in tasks:
             task.cancel()
