@@ -38,11 +38,15 @@ camera alone will not create motion-triggered recordings.
 
 For exact Apple Home, HomeKit Secure Video and motion sensor setup steps, plus
 important limits for pan/tilt controls, see **[Apple Home setup](docs/HOMEKIT.md)**.
-Cloud PTZ commands are not implemented or advertised as supported; the Apple
-Home app does not directly offer camera pan/tilt controls. If your model also
-supports a separate ONVIF integration, Home Assistant can expose validated
-PTZ scripts as ordinary HomeKit switches. The existing V380 live/recording
-pipeline remains unchanged by this release.
+Native V380 Pro motion detection and pan/tilt do exist on compatible cameras.
+This integration now contains candidate **legacy cloud PTZ movement buttons**
+on a separate short-lived authenticated connection; the exact motion and stop
+packets are based on documented V380 protocols but **have not been verified on
+your physical camera**. Cloud alarm-event retrieval is not yet implemented,
+so native motion cannot currently trigger iCloud recording. The Apple Home app
+does not directly offer a camera PTZ joystick; include the directional buttons
+as HomeKit switches where supported. The existing V380 live/recording pipeline
+is unchanged.
 
 ## Install
 
@@ -91,6 +95,21 @@ To install manually:
 5. Enter the same email/phone account and password used for regular V380 Pro
    sign-in. For a phone account, use the country-code/account format used by the
    app. Enter the account password directly in Home Assistant.
+
+## Pan and tilt (legacy cameras; hardware verification required)
+
+For candidate legacy cameras, Home Assistant exposes four camera-device buttons:
+**Move up, Move down, Move left, Move right**. A press creates a separate cloud
+relay session, sends a bounded ~0.75-second directional pulse, and sends stop.
+Each device can have one motion request at a time, and restart and PTZ requests
+are serialized. These commands do not change the existing live HLS stream.
+
+The legacy command shape is supported by independent V380 source code, but the
+camera's actual command acceptance and motor direction are not acknowledged by
+the protocol. **Do not assume the buttons work until you test on your own model.**
+Newer key-exchange/MQTT cameras are excluded. As an Apple Home workaround,
+expose the HA directional buttons as HomeKit switches; no native camera PTZ
+interface exists in Apple Home.
 
 ## Restart a camera
 

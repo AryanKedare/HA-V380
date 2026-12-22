@@ -55,6 +55,7 @@ async def _buttons(tmp_path, devices=None):
             cached_devices_available=True,
             async_devices=AsyncMock(return_value=devices),
             async_restart=AsyncMock(),
+            async_ptz=AsyncMock(),
         )
         coordinator = V380CloudCoordinator(hass, entry, client)
         coordinator.async_set_updated_data(dict(client.devices))
@@ -80,8 +81,8 @@ def test_restart_button_is_registered_on_camera_device_and_calls_action_once(tmp
         async with _buttons(tmp_path) as (hass, entry, client, _, component):
             assert "button" in PLATFORMS
             entities = list(component.entities)
-            assert len(entities) == 1
-            button = entities[0]
+            assert len(entities) == 5
+            button = next(e for e in entities if e.device_class is ButtonDeviceClass.RESTART)
             assert button.device_class is ButtonDeviceClass.RESTART
             assert button.entity_category is EntityCategory.CONFIG
             assert button.unique_id == "fixture-account_12345678_restart"
@@ -108,16 +109,16 @@ def test_restart_discovery_adds_new_supported_cameras_once_and_unloads(tmp_path)
             client.devices.update({device.device_id: device for device in (first, unsupported)})
             coordinator.async_set_updated_data(dict(client.devices))
             await hass.async_block_till_done()
-            assert len(list(component.entities)) == 1
+            assert len(list(component.entities)) == 5
             client.devices[second.device_id] = second
             coordinator.async_set_updated_data(dict(client.devices))
             await hass.async_block_till_done()
-            assert len(list(component.entities)) == 2
+            assert len(list(component.entities)) == 10
             # Coordinator listeners can be called for changes unrelated to
             # devices. Existing cameras must not acquire duplicate buttons.
             coordinator.async_update_listeners()
             await hass.async_block_till_done()
-            assert len(list(component.entities)) == 2
+            assert len(list(component.entities)) == 10
             client.async_restart.assert_not_awaited()
         assert not list(component.entities)
         # HA retains unavailable registry placeholders for unloaded entities.
@@ -128,7 +129,7 @@ def test_restart_discovery_adds_new_supported_cameras_once_and_unloads(tmp_path)
 def test_restart_remains_available_through_video_and_metadata_poll_failures(tmp_path):
     async def run():
         async with _buttons(tmp_path) as (hass, _, client, coordinator, component):
-            button = next(iter(component.entities))
+            button = next(e for e in component.entities if e.device_class is ButtonDeviceClass.RESTART)
             coordinator.async_set_update_error(CloudError("synthetic metadata outage"))
             await hass.async_block_till_done()
             assert button.available
@@ -143,7 +144,7 @@ def test_restart_remains_available_through_video_and_metadata_poll_failures(tmp_
 def test_restart_cannot_act_after_camera_or_account_becomes_unavailable(tmp_path, state):
     async def run():
         async with _buttons(tmp_path) as (hass, _, client, coordinator, component):
-            button = next(iter(component.entities))
+            button = next(e for e in component.entities if e.device_class is ButtonDeviceClass.RESTART)
             if state == "offline":
                 client.devices["12345678"] = _device(online=False)
             elif state == "removed":
@@ -176,7 +177,7 @@ def test_restart_cannot_act_after_camera_or_account_becomes_unavailable(tmp_path
 def test_restart_errors_are_sanitized_and_never_repeat_action(tmp_path, error_type, key):
     async def run():
         async with _buttons(tmp_path) as (hass, entry, client, _, component):
-            button = next(iter(component.entities))
+            button = next(e for e in component.entities if e.device_class is ButtonDeviceClass.RESTART)
             secret = "untrusted-password-and-vendor-token"
             client.async_restart.side_effect = error_type(secret)
             with _observe_reauth() as reauth:
@@ -200,3 +201,25 @@ def test_restart_translations_match_and_resolve_action_errors():
     assert strings["entity"]["button"]["restart"]["name"] == "Restart"
     for key in ("restart_unavailable", "unsupported_restart", "restart_uncertain", "restart_failed"):
         assert strings["exceptions"][key]["message"]
+
+
+def test_ptz_buttons_call_one_bounded_cloud_move(tmp_path):
+    async def run():
+        async with _buttons(tmp_path) as (hass, _, client, _, component):
+            ptz_buttons = [
+                entity for entity in component.entities
+                if entity.unique_id and "_ptz_" in entity.unique_id
+            ]
+            assert len(ptz_buttons) == 4
+            assert {
+                entity.unique_id.rsplit("_ptz_", 1)[-1] for entity in ptz_buttons
+            } == {"up", "down", "left", "right"}
+            for entity in ptz_buttons:
+                direction = entity.unique_id.rsplit("_ptz_", 1)[-1]
+                await hass.services.async_call(
+                    "button", "press", {"entity_id": entity.entity_id},
+                    blocking=True,
+                )
+                client.async_ptz.assert_any_await("12345678", direction)
+            assert client.async_ptz.await_count == 4
+    asyncio.run(run())

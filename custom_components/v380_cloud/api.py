@@ -14,6 +14,7 @@ from .live import ForwardedCloudLiveClient, Frame, RelayState
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
     from .control import CloudControlClient
+    from .ptz import CloudPTZClient
 
 
 class CameraUnavailableError(CloudError):
@@ -44,9 +45,10 @@ class V380CloudClient(AccountClient):
         self._live_recovery_lock = asyncio.Lock()
         self._live_recovery_after = 0.0
         self.live_session_recovery_attempts = 0
-        self._control_sessions: set[CloudControlClient] = set()
+        self._control_sessions: set[CloudControlClient | CloudPTZClient] = set()
         self._control_tasks: set[asyncio.Task[Any]] = set()
         self._restarting_devices: set[str] = set()
+        self._moving_devices: set[str] = set()
         self._closing_controls = False
 
     @property
@@ -187,8 +189,8 @@ class V380CloudClient(AccountClient):
 
         if self._closed or self._closing_controls:
             raise CameraUnavailableError("The V380 account is closed")
-        if device_id in self._restarting_devices:
-            raise CloudError("A restart is already in progress for this camera")
+        if device_id in self._restarting_devices or device_id in self._moving_devices:
+            raise CloudError("Another control request is in progress for this camera")
         # Acquire before the first await: concurrent button presses must not
         # prepare two parameter writes against the same settings snapshot.
         self._restarting_devices.add(device_id)
@@ -218,6 +220,49 @@ class V380CloudClient(AccountClient):
                 await control.async_close()
                 self._control_sessions.discard(control)
             self._restarting_devices.discard(device_id)
+            if task is not None:
+                self._control_tasks.discard(task)
+
+    async def async_ptz(self, device_id: str, direction: str) -> None:
+        """Pulse the legacy cloud PTZ control without interrupting live video."""
+        from .ptz import CloudPTZClient, ptz_packet, supports_ptz
+
+        ptz_packet(direction)  # Fail closed before account/relay access.
+        if direction == "stop":
+            raise UnsupportedError("Stop is sent automatically after every pulse")
+        if self._closed or self._closing_controls:
+            raise CameraUnavailableError("The V380 account is closed")
+        if device_id in self._restarting_devices or device_id in self._moving_devices:
+            raise CloudError("Another control request is in progress for this camera")
+        self._moving_devices.add(device_id)
+        task = asyncio.current_task()
+        if task is not None:
+            self._control_tasks.add(task)
+        control = None
+        try:
+            await self._ensure_login()
+            device = await self._device(device_id)
+            if self._closed or self._closing_controls or device.online is False:
+                raise CameraUnavailableError("The camera is unavailable for PTZ")
+            if not supports_ptz(device):
+                raise UnsupportedError("This camera needs a different PTZ protocol")
+            metadata = dict(device.metadata, device_id=device.device_id)
+            state = self._relay_states.setdefault(device_id, RelayState())
+            control = CloudPTZClient(
+                metadata, device_password(metadata), relay_state=state, audio=False
+            )
+            self._control_sessions.add(control)
+            try:
+                await control.async_move(direction)
+            except AuthError:
+                # A camera device-login refusal is NOT a Home Assistant
+                # cloud-account authorization failure.
+                raise CloudError("Camera control credentials were rejected") from None
+        finally:
+            if control is not None:
+                await control.async_close()
+                self._control_sessions.discard(control)
+            self._moving_devices.discard(device_id)
             if task is not None:
                 self._control_tasks.discard(task)
 
@@ -269,6 +314,7 @@ class V380CloudClient(AccountClient):
         self._control_sessions.clear()
         self._control_tasks.clear()
         self._restarting_devices.clear()
+        self._moving_devices.clear()
         tasks = [task for task in self._media_tasks if task is not asyncio.current_task()]
         for task in tasks:
             task.cancel()

@@ -180,3 +180,12 @@ and its limits are recorded in the validation notes.
 - [Config flow API](https://contributors.home-assistant.io/core/integrations/config-flow/)
 - [HA HTTP signing and authentication](https://github.com/home-assistant/core/blob/2026.10.2/homeassistant/components/http/auth.py)
 - [Expiring camera source pattern in Nest](https://github.com/home-assistant/core/blob/2026.10.2/homeassistant/components/nest/camera.py)
+
+## Legacy PTZ controls
+
+Candidate legacy cameras expose four directional Button entities. A button
+creates its own cloud-forwarded connection, sends short direction pulses and
+always attempts a stop. The existing live HLS stream is not modified.
+Hardware acceptance, direction, model PTZ capability and relay failure behavior
+require testing on a physical supported camera. This does not yet expose native
+V380 motion alarms; the vendor event feed remains unimplemented.

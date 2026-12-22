@@ -12,8 +12,15 @@
   PTZ protocols. No synthetic motion events or unverified control packets are
   sent; Apple Home has no native camera pan/tilt controller.
 
-This is a non-streaming-change release. Vendor cloud motion, cloud PTZ and actual
-HKSV operation with the user's camera remain future validation work.
+- Add legacy cloud PTZ directional buttons using independent, bounded 0xAA
+  commands with automatic stop over a separate mode-1022 control session.
+  Concurrent PTZ/restart requests for the same camera are blocked.
+- Acknowledge native app motion events and PTZ support as existing camera
+  capabilities; vendor motion-event retrieval remains unimplemented.
+
+No existing live-streaming logic changes. Actual PTZ motor movement and HKSV
+recordings have not been verified with the user's camera. Do not represent a
+submitted PTZ command as physical confirmation.
 
 ## 0.1.9 — 12 December 2026
 
