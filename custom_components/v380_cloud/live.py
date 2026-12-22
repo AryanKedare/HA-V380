@@ -703,17 +703,39 @@ class ForwardedCloudLiveClient(CloudLiveClient):
             if command != 1168:
                 raise CloudError("The binary cloud login command is unsupported", stage=stage,
                                  reason="invalid_framing", code=command)
-            if result != 1001:
+            # V380 firmware can reply with 1002 on a usable forwarded login,
+            # but 1002 also appears for offline cameras or invalid device
+            # credentials. NEVER treat the status code alone as success.
+            if result not in (1001, 1002):
                 kind = AuthError if result in (1011, 1012, 1018) else CloudError
                 raise kind("The cloud camera did not accept binary login", stage=stage,
                            reason="login_rejected", code=result)
-            body = await self._read(reader, 15)  # Through deviceType/camType, offsets 21/22.
+            if result == 1002:
+                # A rejected login may send only the first eight bytes.
+                # Avoid blocking the HA stream startup for the full read timeout.
+                try:
+                    body = await asyncio.wait_for(self._read(reader, 15), 2.0)
+                except (TimeoutError, asyncio.IncompleteReadError):
+                    raise CloudError(
+                        "V380 login 1002 did not include a usable session",
+                        stage=stage, reason="login_rejected", code=1002,
+                    ) from None
+            else:
+                body = await self._read(reader, 15)
             response = bytes(8) + body
             version = response[12]
+            handle, session = struct.unpack_from("<II", response, 13)
+            if result == 1002 and (version < 21 or handle == 0 or session == 0):
+                # Some firmware sends a ticket but session=0 when the camera is
+                # offline or the device credentials are wrong. Do not start
+                # media forwarding with an uninitialized session.
+                raise CloudError(
+                    "V380 login 1002 returned no usable media session",
+                    stage=stage, reason="login_rejected", code=1002,
+                )
             if version < 21:
                 raise UnsupportedError("This camera's old frame metadata is unsupported", stage=stage,
                                        reason="media_version_unsupported", protocol_version=version)
-            handle, session = struct.unpack_from("<II", response, 13)
             return {"handle": handle, "session": session, "version": version}
         except (OSError, TimeoutError, asyncio.IncompleteReadError) as err:
             raise self._transport_error(err, stage) from err

@@ -1,4 +1,4 @@
-# V380 Cloud for Home Assistant — 1.0.2
+# V380 Cloud for Home Assistant — 1.0.3 (1002 login candidate)
 
 A Home Assistant integration with a working cloud camera path and a documented set of supported protocols. Originally built from static analysis of supplied
 V380 Pro **2.2.90** APKs. It signs in to the V380 cloud account, creates camera
@@ -47,6 +47,29 @@ so native motion cannot currently trigger iCloud recording. The Apple Home app
 does not directly offer a camera PTZ joystick; include the directional buttons
 as HomeKit switches where supported. The existing V380 live/recording pipeline
 is unchanged.
+
+
+## Cloud video login result 1002 (test-only fix)
+
+Some V380 firmware reports binary cloud login result `1002` even with a
+valid forwarding ticket and media session, while other devices return `1002`
+when their device password is incorrect or the camera is offline. This branch
+accepts `1002` **only** when the accompanying reply contains a nonzero
+handle, nonzero session and media version >= 21. An empty/truncated response
+still fails closed. Stream forwarding and video-keyframe validation remain
+unchanged.
+
+To test against your own camera (back up first):
+
+```sh
+sh install.sh --ref fix/cloud-login-1002-validated-session --config-dir /config
+```
+
+Restart Home Assistant. If code `1002` persists, test camera remote playback
+in the official V380 Pro app, verify the camera's **device** password, and
+check the camera's Internet connectivity. Do **not** substitute the cloud
+account password for the camera device password, and do not factory reset
+without backing up settings. This branch has not been tested with your camera.
 
 ## Install
 

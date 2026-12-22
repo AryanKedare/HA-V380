@@ -1,5 +1,15 @@
 # Changes
 
+## 1.0.3 candidate — cloud forwarded-login result 1002 (hardware test pending)
+
+- Permit binary V380 login status 1002 only if a usable nonzero handle and
+  session are returned with a supported media protocol version.
+- Treat empty, truncated, zero-session or unsupported responses as failures.
+- Do not misclassify result 1002 as a proven cloud account authorization error.
+- Keep the existing streaming, audio, PTZ, floodlight and recording code unchanged.
+- Add offline login success/rejection regression tests.
+
+
 ## 1.0.2 — 22 December 2026: native cloud floodlight control
 
 - Add legacy cloud mode command (0xc4) for floodlight On/Off/Auto.
