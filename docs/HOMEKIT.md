@@ -39,6 +39,15 @@ pipeline is required just to make Home Assistant offer a HomeKit camera.
 
 **Do not configure the same HomeKit instance in both the UI and YAML.**
 
+## Camera microphone audio
+
+V380 Cloud now includes a microphone audio path for supported legacy audio
+frames (IMA-ADPCM and A-law converted to AAC). This still requires validation
+on your actual camera firmware. **HomeKit Bridge defaults to audio disabled**:
+set `support_audio: true` in your camera entity's HomeKit configuration,
+or use its HomeKit Bridge audio option if available. Apple's live viewer
+must also be unmuted. This is **one-way listening**, not talkback.
+
 ## Linking motion — required for recordings
 
 In Home Assistant, identify a real motion sensor, e.g.

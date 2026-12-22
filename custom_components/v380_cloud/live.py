@@ -184,9 +184,30 @@ class FrameDecoder:
             raise CloudError("Cloud media frame metadata is incomplete")
         sequence, frame_type, _channel, timestamp = struct.unpack_from("<IHHQ", data)
         payload = data[16:]
+        # The outer 0x7f packet type is authoritative for microphone audio.
+        # The inner offset +4 is frame rate / metadata on some V380 devices,
+        # and must not be interpreted as the codec when the outer type is audio.
+        packet_type = header[1]
+        if packet_type == 0x16:
+            if self.communication_version >= 31:
+                codec = "ima_adpcm_block"
+                if len(payload) != 256:
+                    return None  # Unknown audio variant; do not corrupt video.
+                payload = decrypt_media(payload, self.key, audio=True)
+                if payload[2] > 88 or payload[3] != 0:
+                    return None
+            else:
+                codec = "ima_adpcm"
+                if len(payload) < 5:
+                    return None
+                payload = payload[4:]  # Legacy frame has a 20-byte header.
+            return Frame(payload, codec, timestamp, False, sequence)
+        if packet_type == 0x1A:
+            if self.communication_version >= 31:
+                payload = decrypt_media(payload, self.key, audio=True)
+            return Frame(payload, "alaw", timestamp, False, sequence)
         codec = {0: "h264", 1: "h264", 40: "hevc", 41: "hevc", 50: "h264", 51: "h264", 52: "hevc", 53: "hevc", 24: "aac"}.get(frame_type)
         if codec is None:
-            # Other values include ADPCM, telemetry and camera control notices.
             return None
         if self.communication_version >= 31:
             payload = decrypt_media(payload, self.key, audio=codec == "aac", first_2k=self.media_version == 21)

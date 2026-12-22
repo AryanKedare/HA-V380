@@ -157,7 +157,7 @@ class V380CloudClient(AccountClient):
         for credential_attempt in range(2):
             state = self._relay_states.setdefault(device_id, RelayState())
             live = ForwardedCloudLiveClient(device.metadata, device_password(device.metadata),
-                                            audio=False, relay_state=state, progress=progress)
+                                            audio=True, relay_state=state, progress=progress)
             self._live_sessions.add(live)
             frames = live.async_frames()
             try:
