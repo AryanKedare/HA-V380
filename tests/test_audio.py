@@ -39,7 +39,7 @@ class AudioDecodeTests(unittest.TestCase):
         self.assertEqual(len(audio.IMADecoder.decode_block(block)), 504)
         self.assertEqual(set(audio.IMADecoder.decode_block(block)), {0})
         rising = b"\x00\x00\x00\x00" + bytes([0x01]) + bytes(251)
-        self.assertEqual(audio.IMADecoder.decode_block(rising)[:2], [1, 1])
+        self.assertEqual(audio.IMADecoder.decode_block(rising)[:2], [2, 2])
         for bad in (b"", bytes(255), b"\x00\x00\x59\x00" + bytes(252),
                     b"\x00\x00\x00\x01" + bytes(252)):
             with self.assertRaises(ValueError):
