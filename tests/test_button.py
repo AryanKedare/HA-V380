@@ -81,7 +81,7 @@ def test_restart_button_is_registered_on_camera_device_and_calls_action_once(tmp
         async with _buttons(tmp_path) as (hass, entry, client, _, component):
             assert "button" in PLATFORMS
             entities = list(component.entities)
-            assert len(entities) == 5
+            assert len(entities) == 6
             button = next(e for e in entities if e.device_class is ButtonDeviceClass.RESTART)
             assert button.device_class is ButtonDeviceClass.RESTART
             assert button.entity_category is EntityCategory.CONFIG
@@ -109,16 +109,16 @@ def test_restart_discovery_adds_new_supported_cameras_once_and_unloads(tmp_path)
             client.devices.update({device.device_id: device for device in (first, unsupported)})
             coordinator.async_set_updated_data(dict(client.devices))
             await hass.async_block_till_done()
-            assert len(list(component.entities)) == 5
+            assert len(list(component.entities)) == 6
             client.devices[second.device_id] = second
             coordinator.async_set_updated_data(dict(client.devices))
             await hass.async_block_till_done()
-            assert len(list(component.entities)) == 10
+            assert len(list(component.entities)) == 12
             # Coordinator listeners can be called for changes unrelated to
             # devices. Existing cameras must not acquire duplicate buttons.
             coordinator.async_update_listeners()
             await hass.async_block_till_done()
-            assert len(list(component.entities)) == 10
+            assert len(list(component.entities)) == 12
             client.async_restart.assert_not_awaited()
         assert not list(component.entities)
         # HA retains unavailable registry placeholders for unloaded entities.

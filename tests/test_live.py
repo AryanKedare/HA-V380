@@ -254,6 +254,8 @@ class FakeCloudTests(unittest.IsolatedAsyncioTestCase):
             media_packet = fragment(frame[:29], 2, 0) + fragment(frame[29:], 2, 1)
             writer.write(params + media_packet * 15)
             await writer.drain()
+            microphone = await reader.readexactly(16)
+            self.assertEqual(struct.unpack("<IIII", microphone), (0x2101, 0, 4097, 0))
             acknowledgement = await reader.readexactly(16)
             self.assertEqual(struct.unpack_from("<IH", acknowledgement), (5005, 30))
             self.assertEqual(acknowledgement[8:], bytes(8))

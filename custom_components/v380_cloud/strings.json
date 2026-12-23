@@ -123,6 +123,21 @@
     },
     "light_failed": {
       "message": "The floodlight request could not be completed or confirmed."
+    },
+    "unsupported_control": {
+      "message": "This camera does not support this control through a protocol this integration knows."
+    },
+    "control_failed": {
+      "message": "The request could not be sent to the camera, or its result is unknown."
+    },
+    "control_uncertain": {
+      "message": "The request may have reached the camera, but its result is unknown. Check the setting in V380 Pro before trying again."
+    },
+    "talk_failed": {
+      "message": "The camera did not accept the sound, or stopped playing it. It may have no speaker, or someone else may be talking."
+    },
+    "unsupported_audio": {
+      "message": "This media has no audio that can be played on the camera."
     }
   },
   "entity": {
@@ -141,6 +156,9 @@
       },
       "ptz_right": {
         "name": "Move right"
+      },
+      "flip_image": {
+        "name": "Flip picture"
       }
     },
     "light": {
@@ -151,6 +169,71 @@
     "select": {
       "floodlight_mode": {
         "name": "Floodlight mode"
+      },
+      "night_vision": {
+        "name": "Night vision",
+        "state": {
+          "on": "On",
+          "off": "Off",
+          "auto": "Auto"
+        }
+      },
+      "preset": {
+        "name": "Go to preset"
+      }
+    },
+    "binary_sensor": {
+      "motion": {
+        "name": "Motion"
+      },
+      "person": {
+        "name": "Person"
+      }
+    },
+    "event": {
+      "alarm": {
+        "name": "Alarm",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "animal": "Animal",
+              "battery_empty": "Battery empty",
+              "battery_restored": "Battery restored",
+              "crying": "Crying",
+              "device_call": "Call from camera",
+              "doorbell": "Doorbell",
+              "high_temperature": "High temperature",
+              "low_temperature": "Low temperature",
+              "motion": "Motion",
+              "other": "Other",
+              "package": "Package",
+              "person": "Person",
+              "pet": "Pet",
+              "pir": "Heat motion (PIR)",
+              "smoke": "Smoke",
+              "sound": "Sound",
+              "vehicle": "Vehicle"
+            }
+          }
+        }
+      }
+    },
+    "media_player": {
+      "speaker": {
+        "name": "Speaker"
+      }
+    },
+    "siren": {
+      "siren": {
+        "name": "Siren"
+      }
+    },
+    "switch": {
+      "motion_alerts": {
+        "name": "Motion alerts"
+      },
+      "motion_tracking": {
+        "name": "Motion tracking"
       }
     }
   }

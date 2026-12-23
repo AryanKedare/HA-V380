@@ -1,5 +1,26 @@
 # Changes
 
+## 1.1.0 — 23 December 2026: talkback, motion detection, sound fix
+
+Implemented from static analysis of V380 Pro and tested against synthetic
+relays. **None of the new camera commands has been confirmed on a real camera.**
+
+- **Live sound:** declare a constant 16-kHz AAC track from the first video
+  packet and fill it with silence until the microphone delivers. Home Assistant
+  chooses its audio track once, so a late microphone used to mean no sound for
+  the whole session. The camera is now also asked to switch its microphone on
+  (command 0x2101), 16-kHz microphones play at the right speed, and microphone
+  frames are recognised by the inner type the app uses.
+- **Talkback:** a speaker media player for text-to-speech and sound files, and a
+  hold-to-talk dashboard card (`custom:v380-talk-card`) for live speech.
+- **Motion detection:** Motion and Person binary sensors and an Alarm event
+  entity, from V380 alarm messages polled every 15 seconds over HTTPS.
+- **Motion alerts** switch: the camera's own alarm switch, read back from it.
+- **Siren**, **Motion tracking**, **Night vision**, **Go to preset** and
+  **Flip picture** controls.
+- Diagnostics add `last_live_media` and `last_alarm_result`.
+- Repair four tests that failed before this release.
+
 ## 1.0.2 — 22 December 2026: native cloud floodlight control
 
 - Add legacy cloud mode command (0xc4) for floodlight On/Off/Auto.

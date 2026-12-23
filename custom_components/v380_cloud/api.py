@@ -2,20 +2,21 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator
+from collections import OrderedDict
+from collections.abc import AsyncIterator, Awaitable, Callable
+import time
 from typing import Any, TYPE_CHECKING
 
 import aiohttp
 
 from .account import AccountClient, CloudDevice, CloudRecording, device_password
 from .errors import AuthError, CloudError, UnsupportedError
-from .live import ForwardedCloudLiveClient, Frame, RelayState
+from .live import MAX_FRAME, ForwardedCloudLiveClient, Frame, RelayState
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
-    from .control import CloudControlClient
-    from .ptz import CloudPTZClient
-    from .light_control import CloudLightClient
+    from .alarms import CloudAlarm
+    from .talk import AudioSource
 
 
 class CameraUnavailableError(CloudError):
@@ -41,17 +42,25 @@ class V380CloudClient(AccountClient):
         self._account_auth_failed = False
         self.live_stream_failures = 0
         self.last_live_failure: dict[str, Any] = {}
+        self._last_live_progress: dict[str, Any] = {}
         self._relay_states: dict[str, RelayState] = {}
         self._live_startup_failures: dict[str, int] = {}
         self._live_recovery_lock = asyncio.Lock()
         self._live_recovery_after = 0.0
         self.live_session_recovery_attempts = 0
-        self._control_sessions: set[CloudControlClient | CloudPTZClient | CloudLightClient] = set()
+        self._control_sessions: set[ForwardedCloudLiveClient] = set()
         self._control_tasks: set[asyncio.Task[Any]] = set()
         self._restarting_devices: set[str] = set()
         self._moving_devices: set[str] = set()
         self._lighting_devices: set[str] = set()
+        self._commanding_devices: set[str] = set()
+        self._talking_devices: set[str] = set()
         self.light_modes: dict[str, str] = {}
+        # Last values requested by, not read back from, a camera.
+        self.requested_settings: dict[tuple[str, str], str | bool] = {}
+        self._alarm_seen: dict[str, OrderedDict[int, None]] = {}
+        self._alarm_since: dict[str, int] = {}
+        self.last_alarm_result: int | None = None
         self._closing_controls = False
 
     @property
@@ -99,6 +108,15 @@ class V380CloudClient(AccountClient):
         self.live_stream_failures = min(self.live_stream_failures + 1, 65535)
         self.last_live_failure = safe
         return dict(safe)
+
+    @property
+    def live_media_statistics(self) -> dict[str, int]:
+        """Bounded counters of the latest live session, for diagnostics."""
+        return {
+            name: value for name in ('video_frames', 'audio_frames', 'audio_ignored',
+                                     'ignored_audio_type', 'ignored_audio_size')
+            if type(value := self._last_live_progress.get(name)) is int and 0 <= value <= MAX_FRAME
+        }
 
     def bind_home_assistant(self, hass: HomeAssistant, entry_id: str) -> None:
         """Keep HA-specific URL signing outside the protocol implementation."""
@@ -155,6 +173,7 @@ class V380CloudClient(AccountClient):
                                 progress: dict[str, Any] | None = None) -> AsyncIterator[Frame]:
         progress = progress if progress is not None else {}
         progress['stage'] = 'device_credentials'
+        self._last_live_progress = progress
         await self._recover_live_startup(device_id, progress)
         device = await self._device(device_id)
         for credential_attempt in range(2):
@@ -186,13 +205,19 @@ class V380CloudClient(AccountClient):
             await self.async_devices()
             device = await self._device(device_id)
 
+    def _control_busy(self, device_id: str) -> bool:
+        return any(device_id in devices for devices in (
+            self._restarting_devices, self._moving_devices,
+            self._lighting_devices, self._commanding_devices,
+        ))
+
     async def async_restart(self, device_id: str) -> None:
         """Restart one supported camera through the cloud, without replaying it."""
         from .control import CloudControlClient, supports_restart
 
         if self._closed or self._closing_controls:
             raise CameraUnavailableError("The V380 account is closed")
-        if device_id in self._restarting_devices or device_id in self._moving_devices or device_id in self._lighting_devices:
+        if self._control_busy(device_id):
             raise CloudError("Another control request is in progress for this camera")
         # Acquire before the first await: concurrent button presses must not
         # prepare two parameter writes against the same settings snapshot.
@@ -235,7 +260,7 @@ class V380CloudClient(AccountClient):
             raise UnsupportedError("Stop is sent automatically after every pulse")
         if self._closed or self._closing_controls:
             raise CameraUnavailableError("The V380 account is closed")
-        if device_id in self._restarting_devices or device_id in self._moving_devices or device_id in self._lighting_devices:
+        if self._control_busy(device_id):
             raise CloudError("Another control request is in progress for this camera")
         self._moving_devices.add(device_id)
         task = asyncio.current_task()
@@ -276,8 +301,7 @@ class V380CloudClient(AccountClient):
         light_packet(mode)
         if self._closed or self._closing_controls:
             raise CameraUnavailableError("The V380 account is closed")
-        if (device_id in self._moving_devices or device_id in self._restarting_devices
-                or device_id in self._lighting_devices):
+        if self._control_busy(device_id):
             raise CloudError("Another control request is in progress for this camera")
         self._lighting_devices.add(device_id)
         task = asyncio.current_task()
@@ -310,6 +334,111 @@ class V380CloudClient(AccountClient):
             self._lighting_devices.discard(device_id)
             if task is not None:
                 self._control_tasks.discard(task)
+
+    async def _run_control[T](
+        self, device_id: str, active: set[str], supported: Callable[[CloudDevice], bool],
+        create: Callable[..., ForwardedCloudLiveClient], run: Callable[[Any], Awaitable[T]],
+    ) -> T:
+        """Own one dedicated camera session for the duration of an action."""
+        if self._closed or self._closing_controls:
+            raise CameraUnavailableError("The V380 account is closed")
+        active.add(device_id)
+        task = asyncio.current_task()
+        if task is not None:
+            self._control_tasks.add(task)
+        control = None
+        try:
+            await self._ensure_login()
+            device = await self._device(device_id)
+            if self._closed or self._closing_controls or device.online is False:
+                raise CameraUnavailableError("The camera is unavailable for control")
+            if not supported(device):
+                raise UnsupportedError("This camera uses a different control protocol")
+            metadata = dict(device.metadata, device_id=device.device_id)
+            state = self._relay_states.setdefault(device_id, RelayState())
+            control = create(metadata, device_password(metadata), relay_state=state, audio=False)
+            self._control_sessions.add(control)
+            try:
+                return await run(control)
+            except AuthError:
+                # Camera credentials are separate from the cloud account.
+                raise CloudError("Camera control credentials were rejected") from None
+        finally:
+            if control is not None:
+                await control.async_close()
+                self._control_sessions.discard(control)
+            active.discard(device_id)
+            if task is not None:
+                self._control_tasks.discard(task)
+
+    async def async_command(
+        self, device_id: str, packet: bytes, *, setting: str | None = None,
+        value: str | bool = True,
+    ) -> None:
+        """Send one recovered live-socket command and remember what was asked."""
+        from .commands import CloudCommandClient, supports_commands
+
+        if self._control_busy(device_id):
+            raise CloudError("Another control request is in progress for this camera")
+        await self._run_control(device_id, self._commanding_devices, supports_commands,
+                                CloudCommandClient, lambda control: control.async_send(packet))
+        if setting is not None:
+            self.requested_settings[(device_id, setting)] = value
+
+    async def async_talk(
+        self, device_id: str, source: AudioSource, *, started: asyncio.Event | None = None
+    ) -> None:
+        """Play audio on the camera speaker; other controls stay available."""
+        from .commands import supports_commands
+        from .talk import CloudTalkClient
+
+        if device_id in self._talking_devices:
+            raise CloudError("The camera speaker is already in use")
+        await self._run_control(device_id, self._talking_devices, supports_commands, CloudTalkClient,
+                                lambda control: control.async_talk(source, started=started))
+
+    async def async_motion_alerts(self, device_id: str) -> bool:
+        """Read the camera's own main alarm switch."""
+        from .alarm_settings import CloudAlarmSettingsClient, supports_alarm_settings
+
+        if self._control_busy(device_id):
+            raise CloudError("Another control request is in progress for this camera")
+        return await self._run_control(
+            device_id, self._commanding_devices, supports_alarm_settings,
+            CloudAlarmSettingsClient, lambda control: control.async_get())
+
+    async def async_set_motion_alerts(self, device_id: str, enabled: bool) -> None:
+        """Arm or disarm the camera's own alarm, at most once."""
+        from .alarm_settings import CloudAlarmSettingsClient, supports_alarm_settings
+
+        if self._control_busy(device_id):
+            raise CloudError("Another control request is in progress for this camera")
+        await self._run_control(
+            device_id, self._commanding_devices, supports_alarm_settings,
+            CloudAlarmSettingsClient, lambda control: control.async_set(enabled))
+
+    async def async_new_alarms(self, device_id: str) -> list[CloudAlarm]:
+        """Return alarms not seen before; the first call only sets a baseline."""
+        from .alarms import async_fetch_alarms
+
+        if self._closed:
+            raise CloudError("Cloud session is closed")
+        device = await self._device(device_id)
+        since = self._alarm_since.get(device_id) or int(time.time() * 1000) - 3_600_000
+        alarms, self.last_alarm_result = await async_fetch_alarms(self.session, device, since)
+        first = device_id not in self._alarm_seen
+        seen = self._alarm_seen.setdefault(device_id, OrderedDict())
+        fresh = [alarm for alarm in alarms if alarm.alarm_id not in seen]
+        for alarm in fresh:
+            seen[alarm.alarm_id] = None
+        while len(seen) > 200:
+            seen.popitem(last=False)
+        if alarms:
+            # Camera clocks can be wrong. Never let one move past our own time,
+            # which would hide every later alarm.
+            newest = min(max(alarm.time_ms for alarm in alarms), int(time.time() * 1000))
+            self._alarm_since[device_id] = max(newest, self._alarm_since.get(device_id, 0))
+        return [] if first else fresh
 
     def _recordings(self) -> Any:
         if self._recordings_client is None:
@@ -361,7 +490,12 @@ class V380CloudClient(AccountClient):
         self._restarting_devices.clear()
         self._moving_devices.clear()
         self._lighting_devices.clear()
+        self._commanding_devices.clear()
+        self._talking_devices.clear()
         self.light_modes.clear()
+        self.requested_settings.clear()
+        self._alarm_seen.clear()
+        self._alarm_since.clear()
         tasks = [task for task in self._media_tasks if task is not asyncio.current_task()]
         for task in tasks:
             task.cancel()

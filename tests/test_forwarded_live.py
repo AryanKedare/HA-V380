@@ -175,7 +175,10 @@ class ForwardedLiveTests(unittest.IsolatedAsyncioTestCase):
                         stream.extend(header + part)
                 writer.write(stream)
                 await writer.drain()
-                self.assertEqual(await reader.read(), b'')
+                # Exactly one microphone-on action follows the first media. The
+                # command-line probe is video-only and never sends it.
+                expected = struct.pack('<IIII', 0x2101, 0, 4097, 0) if through_api else b''
+                self.assertEqual(await reader.read(), expected)
             except Exception as err:
                 errors.append(err)
             finally:

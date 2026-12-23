@@ -10,6 +10,8 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from . import V380ConfigEntry, V380CloudCoordinator
 from .api import AuthError, CameraUnavailableError, CloudDevice, CloudError, UnsupportedError
 from .const import DOMAIN
+from .commands import MAX_PRESETS, NIGHT_VISION_MODES, night_vision_packet, preset_packet
+from .entity import V380ControlEntity, add_supported_entities
 from .light_control import supports_light
 
 PARALLEL_UPDATES = 0
@@ -59,6 +61,8 @@ async def async_setup_entry(
 
     add_modes()
     entry.async_on_unload(coordinator.async_add_listener(add_modes))
+    add_supported_entities(entry, async_add_entities, lambda device: (
+        V380NightVision(entry, device), V380Preset(entry, device)))
 
 
 class V380FloodlightMode(CoordinatorEntity[V380CloudCoordinator], SelectEntity):
@@ -89,3 +93,37 @@ class V380FloodlightMode(CoordinatorEntity[V380CloudCoordinator], SelectEntity):
         if option not in self._attr_options:
             raise ValueError("Invalid floodlight mode")
         await set_mode(self, option.lower())
+
+
+class V380NightVision(V380ControlEntity, SelectEntity):
+    """Last requested night vision mode; the camera gives no readback."""
+
+    _attr_options = list(NIGHT_VISION_MODES)
+
+    def __init__(self, entry: V380ConfigEntry, device: CloudDevice) -> None:
+        super().__init__(entry, device, "night_vision")
+
+    @property
+    def current_option(self) -> str | None:
+        return self._requested("night_vision")
+
+    async def async_select_option(self, option: str) -> None:
+        await self._async_command(night_vision_packet(option), "night_vision", option)
+        self.async_write_ha_state()
+
+
+class V380Preset(V380ControlEntity, SelectEntity):
+    """Move to a position saved in V380 Pro. Saving stays in the app."""
+
+    _attr_options = [str(number) for number in range(1, MAX_PRESETS + 1)]
+
+    def __init__(self, entry: V380ConfigEntry, device: CloudDevice) -> None:
+        super().__init__(entry, device, "preset")
+
+    @property
+    def current_option(self) -> str | None:
+        """Unknown: the camera can be moved away from a preset at any time."""
+        return None
+
+    async def async_select_option(self, option: str) -> None:
+        await self._async_command(preset_packet(int(option)))

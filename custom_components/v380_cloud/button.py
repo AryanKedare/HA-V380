@@ -12,8 +12,10 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from . import V380CloudCoordinator, V380ConfigEntry
 from .api import AuthError, CameraUnavailableError, CloudDevice, CloudError, UnsupportedError
+from .commands import flip_packet
 from .const import DOMAIN
 from .control import RestartUncertainError, supports_restart
+from .entity import V380ControlEntity, add_supported_entities
 from .ptz import supports_ptz
 
 PARALLEL_UPDATES = 0
@@ -57,6 +59,7 @@ async def async_setup_entry(
 
     async_add_ptz_buttons()
     entry.async_on_unload(coordinator.async_add_listener(async_add_ptz_buttons))
+    add_supported_entities(entry, async_add_entities, lambda device: (V380FlipButton(entry, device),))
 
 
 class V380RestartButton(CoordinatorEntity[V380CloudCoordinator], ButtonEntity):
@@ -187,3 +190,15 @@ class V380PTZButton(CoordinatorEntity[V380CloudCoordinator], ButtonEntity):
             raise HomeAssistantError(
                 translation_domain=DOMAIN, translation_key="ptz_failed"
             ) from None
+
+
+class V380FlipButton(V380ControlEntity, ButtonEntity):
+    """Turn the camera picture upside down, or back."""
+
+    _attr_entity_category = EntityCategory.CONFIG
+
+    def __init__(self, entry: V380ConfigEntry, device: CloudDevice) -> None:
+        super().__init__(entry, device, "flip_image")
+
+    async def async_press(self) -> None:
+        await self._async_command(flip_packet())
