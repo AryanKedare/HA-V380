@@ -728,7 +728,10 @@ class ForwardedCloudLiveClient(CloudLiveClient):
             encodings = (False, True) if len(self._password.encode("utf-8")) <= 48 else (True,)
             for padded in encodings:
                 try:
-                    return await self._binary_login(host, username, padded=padded)
+                    login = await self._binary_login(host, username, padded=padded)
+                    # Control operations must use the same device username that
+                    # the relay actually authenticated (which may be the ID).
+                    return {**login, "username": username}
                 except AuthError as err:
                     code = err.diagnostic.get("code")
                     if code == 1011:
