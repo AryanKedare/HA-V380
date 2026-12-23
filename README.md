@@ -135,7 +135,10 @@ Open **Settings → Devices & services → V380 Cloud → camera device**, then 
 its current capability is verified when pressed. No local camera IP is needed.
 
 The action signs in to the device, reads its current settings and sends one
-reboot request. It preserves the writable settings represented by the app's
+reboot request. The control GET and SET use the username actually accepted by
+the authenticated device relay; some cameras accept the numeric camera ID
+rather than the account's stored device username. This fallback requires
+hardware validation and does not change the no-retry safety guarantee. It preserves the writable settings represented by the app's
 parameter format. Protocols other than 31, a camera without the reboot capability,
 power-timer layouts and newer MQTT/key-exchange cameras return an unsupported
 error before a settings write. Factory reset is not exposed.
