@@ -277,6 +277,25 @@ class RestartNetworkTests(unittest.IsolatedAsyncioTestCase):
                 await client.async_restart()
         self.assertEqual([command for command, _ in packets], [100, 1167, 880, 881])
 
+    async def test_restart_uses_authenticated_username_for_get_and_set(self):
+        # The account catalog can advertise "admin" while the binary device
+        # login accepts the numeric device ID. Both parameter packets must
+        # carry that proven login identity, not the stale catalog username.
+        async with _local_camera(self) as (client, packets):
+            client.metadata["device_account"] = "admin"
+            with patch.object(client, "_login", return_value={"version": 31, "username": "42"}):
+                await client.async_restart()
+        self.assertEqual([cmd for cmd, _ in packets], [100, 880, 881])
+        self.assertEqual([packet[62:64] for cmd, packet in packets if cmd in (880, 881)], [b"42", b"42"])
+
+    async def test_unverified_authenticated_username_never_writes(self):
+        async with _local_camera(self) as (client, packets):
+            with patch.object(client, "_login", return_value={"version": 31, "username": "intruder"}):
+                with self.assertRaises(errors.CloudError):
+                    await client.async_restart()
+            self.assertFalse(client.restart_sent)
+        self.assertEqual([cmd for cmd, _ in packets], [100])
+
     async def test_preflight_safe_failure_can_use_another_relay(self):
         async with _local_camera(self) as (client, packets):
             open_connection = client._open
