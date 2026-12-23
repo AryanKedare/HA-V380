@@ -20,7 +20,7 @@ from homeassistant.helpers.http import KEY_HASS
 from .const import DOMAIN
 from .errors import AuthError, CloudError, UnsupportedError
 from .mpegts import MpegTsMuxer
-from .audio import V380AudioPipeline
+from .audio import LiveAudioTrack
 
 _LOGGER = logging.getLogger(__name__)
 LIVE_STARTUP_TIMEOUT = 25.0  # HA's PyAV source-open budget is 30 seconds.
@@ -40,24 +40,44 @@ async def _write_live(request, frames, response) -> None:
             first = await anext(frames)
             if first.codec in ("h264", "hevc", "h265"):
                 break
-    mux = MpegTsMuxer(first.codec, audio=True)
-    audio = V380AudioPipeline()
+    # Home Assistant picks its audio track from the first few packets only, and
+    # its worker fails if a declared track stays empty and starts later. Start
+    # a silent track with the video, then replace it with microphone audio.
+    now = time.monotonic()
+    audio = None
+    opening = []
+    try:
+        track = LiveAudioTrack()
+        opening = track.fill(now)
+        audio = track if opening else None
+    except Exception:  # noqa: BLE001 - optional audio must never interrupt live video
+        _LOGGER.warning("V380 audio encoder unavailable; continuing video-only")
+    mux = MpegTsMuxer(first.codec, audio=audio is not None)
     await response.prepare(request)
-    await response.write(mux.push(first.payload, time.monotonic(), keyframe=first.keyframe))
-    for_audio = {"ima_adpcm_block", "ima_adpcm", "alaw", "aac"}
+    await response.write(mux.push(first.payload, now, keyframe=first.keyframe))
+    for packet, timestamp in opening:
+        await response.write(mux.push_audio(packet, timestamp))
     async for frame in frames:
-        if frame.codec in ("h264", "hevc", "h265"):
+        now = time.monotonic()
+        video = frame.codec in ("h264", "hevc", "h265")
+        if video:
             if frame.codec != first.codec:
                 raise UnsupportedError("The cloud camera changed video codec")
-            await response.write(mux.push(frame.payload, time.monotonic(), keyframe=frame.keyframe))
-        elif audio is not None and frame.codec in for_audio:
-            try:
-                for packet in audio.push(frame):
-                    await response.write(mux.push_audio(packet, time.monotonic()))
-            except Exception:  # noqa: BLE001 - optional audio must never interrupt live video
-                # Audio must not take down a working camera video stream.
-                _LOGGER.warning("V380 audio codec unavailable; continuing video-only")
-                audio = None
+            await response.write(mux.push(frame.payload, now, keyframe=frame.keyframe))
+        if audio is None:
+            continue
+        try:
+            packets = [
+                mux.push_audio(packet, timestamp) for packet, timestamp
+                in (audio.fill(now) if video else audio.push(frame, now))
+            ]
+        except Exception:  # noqa: BLE001 - optional audio must never interrupt live video
+            # Audio must not take down a working camera video stream.
+            _LOGGER.warning("V380 audio codec unavailable; continuing video-only")
+            audio = None
+            continue
+        for packet in packets:
+            await response.write(packet)
 
 
 def signed_media_url(

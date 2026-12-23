@@ -15,8 +15,9 @@ pipeline is required just to make Home Assistant offer a HomeKit camera.
 - A supported Apple TV or HomePod home hub, an eligible iCloud+ storage plan,
   and Apple Home configured for that home.
 - A **genuine** motion entity in Home Assistant that goes on/off as motion occurs.
-  This V380 integration does **not** presently obtain motion events from the
-  V380 cloud and must not invent positive/negative motion states.
+  Since 1.1.0 this integration provides one from V380 alarm messages. It has not
+  been confirmed on a real camera, and polling delays it by up to 15 seconds, so a
+  recording can miss the start. A nearby PIR sensor reacts faster.
 - Accessible Home Assistant network ports to the home hub. HKSV uses a
   **random TCP port per recording** and FFmpeg; host network mode is the
   recommended Docker installation mode for the HomeKit Bridge.
@@ -46,7 +47,8 @@ frames (IMA-ADPCM and A-law converted to AAC). This still requires validation
 on your actual camera firmware. **HomeKit Bridge defaults to audio disabled**:
 set `support_audio: true` in your camera entity's HomeKit configuration,
 or use its HomeKit Bridge audio option if available. Apple's live viewer
-must also be unmuted. This is **one-way listening**, not talkback.
+must also be unmuted. This is **one-way listening**: the talkback added in 1.1.0
+works from Home Assistant, not from the Apple Home app.
 
 ## Linking motion — required for recordings
 
@@ -79,8 +81,8 @@ Do not configure `video_codec: copy` for H.265/HEVC cameras; prefer
 the camera's appropriate transcoding configuration.
 
 **A camera entity does not mean motion detection is automatically available.**
-No V380 vendor alarm or motion API has been validated in this repository yet.
-HKSV will not start triggered recordings until motion events are supplied.
+Check that the Motion sensor reacts, and that **Motion alerts** is on, before
+relying on it. HKSV will not start recordings until motion events arrive.
 
 ## PTZ / camera movement
 
@@ -88,13 +90,11 @@ V380 Pro has **native** pan/tilt support on compatible models. The optional
 legacy V380 Cloud integration now exposes **Move up/down/left/right** button
 entities, which each send a short PTZ pulse and then stop over a separate cloud
 connection. The commands have been confirmed working on one user's camera, but are not
-available for newer key-exchange cameras. Zoom/presets are not implemented.
+available for newer key-exchange cameras. Presets were added in 1.1.0 and are unconfirmed; zoom is not implemented.
 
-The camera's native **motion sensor** also exists, but this integration has
-not yet recovered the authenticated vendor motion-event feed. An alarm
-configuration value is not proof of an active detection event, so the integration
-must not synthesize motion. HomeKit Secure Video still needs a real motion
-entity until this is implemented.
+The camera's native **motion detection** is available since 1.1.0 as a Motion
+sensor driven by actual V380 alarm messages. The Motion alerts switch is only a
+setting; its state never counts as motion.
 
 The Apple Home camera viewer does not offer a generic native PTZ interface.
 If this particular camera separately supports local ONVIF PTZ, configure it

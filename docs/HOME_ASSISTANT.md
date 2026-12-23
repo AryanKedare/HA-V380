@@ -2,8 +2,8 @@
 
 For Home Assistant 2026.12+, cameras can be exported to Apple's Home app using
 HomeKit Bridge in accessory mode, and can record with HomeKit Secure Video when a
-separate motion sensor is linked. See [Apple Home setup](HOMEKIT.md). The V380
-cloud integration does not currently expose motion detection or PTZ movement.
+separate motion sensor is linked. See [Apple Home setup](HOMEKIT.md). Since
+1.1.0 the integration provides a polled Motion sensor for this.
 
 The integration targets **Home Assistant Core 2026.11.0**. Current tests use
 actual HA authentication, HTTP and the stream worker to generate HLS from
@@ -187,5 +187,14 @@ Candidate legacy cameras expose four directional Button entities. A button
 creates its own cloud-forwarded connection, sends short direction pulses and
 always attempts a stop. The existing live HLS stream is not modified.
 Hardware acceptance, direction, model PTZ capability and relay failure behavior
-require testing on a physical supported camera. This does not yet expose native
-V380 motion alarms; the vendor event feed remains unimplemented.
+require testing on a physical supported camera.
+
+## Entities added in 1.1.0
+
+`entity.py` holds what the speaker, siren, switches, new selects, detection
+sensors and alarm event share. Commands and talk sessions use their own relay
+connection (`relay_session.py`); once anything was sent, a failure is final and is
+never repeated. Only one control runs per camera at a time, but talking does not
+block the others. `alarm_poller.py` makes one alarm request per camera every
+15 seconds while an entity listens, and the first reply is only a baseline. After four
+failed requests the detection entities become unavailable.

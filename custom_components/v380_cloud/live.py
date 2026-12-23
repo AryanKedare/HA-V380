@@ -141,6 +141,18 @@ class Frame:
     timestamp: int
     keyframe: bool = False
     sequence: int = 0
+    sample_rate: int = 8000  # Microphone frames only.
+
+
+# Native parseFrameDataV20 sends these inner frame types to the audio decoder.
+_INNER_AUDIO = {22: 0x16, 25: 0x16, 26: 0x1A}
+_INNER_VIDEO = {0: "h264", 1: "h264", 40: "hevc", 41: "hevc",
+                50: "h264", 51: "h264", 52: "hevc", 53: "hevc"}
+
+
+def audio_packet(enabled: bool) -> bytes:
+    """Native action 0x2101 (setAudioParam): start or stop microphone audio."""
+    return struct.pack("<III", 0x2101, 0, 4097 if enabled else 4096).ljust(16, b"\x00")
 
 
 class FrameDecoder:
@@ -152,6 +164,9 @@ class FrameDecoder:
         self.communication_version = communication_version
         self.media_version = media_version
         self.fragment_limit = fragment_limit
+        self.sample_rate = 8000
+        self.audio_ignored = 0
+        self.last_ignored_audio: tuple[int, int] | None = None  # Type, size.
         self._parts: list[bytes] = []
         self._total = 0
         self._next = 0
@@ -187,35 +202,46 @@ class FrameDecoder:
         # The outer 0x7f packet type is authoritative for microphone audio.
         # The inner offset +4 is frame rate / metadata on some V380 devices,
         # and must not be interpreted as the codec when the outer type is audio.
-        packet_type = header[1]
-        if packet_type == 0x16:
-            if self.communication_version >= 31:
-                codec = "ima_adpcm_block"
-                if len(payload) != 256:
-                    return None  # Unknown audio variant; do not corrupt video.
-                payload = decrypt_media(payload, self.key, audio=True)
-                if payload[2] > 88 or payload[3] != 0:
-                    return None
-            else:
-                codec = "ima_adpcm"
-                if len(payload) < 5:
-                    return None
-                payload = payload[4:]  # Legacy frame has a 20-byte header.
-            return Frame(payload, codec, timestamp, False, sequence)
-        if packet_type == 0x1A:
-            if self.communication_version >= 31:
-                payload = decrypt_media(payload, self.key, audio=True)
-            return Frame(payload, "alaw", timestamp, False, sequence)
-        codec = {0: "h264", 1: "h264", 40: "hevc", 41: "hevc", 50: "h264", 51: "h264", 52: "hevc", 53: "hevc", 24: "aac"}.get(frame_type)
+        # The vendor app classifies by the inner type, so use that otherwise.
+        audio_type = header[1] if header[1] in (0x16, 0x1A) else _INNER_AUDIO.get(frame_type)
+        if audio_type is not None:
+            return self._audio(audio_type, payload, timestamp, sequence)
+        codec = "aac" if frame_type == 24 else _INNER_VIDEO.get(frame_type)
         if codec is None:
             return None
         if self.communication_version >= 31:
             payload = decrypt_media(payload, self.key, audio=codec == "aac", first_2k=self.media_version == 21)
+        if codec == "aac":
+            return Frame(payload, codec, timestamp, False, sequence, self.sample_rate)
         keyframe = frame_type in (0, 40, 50, 52)
         if keyframe and not payload.startswith((b"\x00\x00\x01", b"\x00\x00\x00\x01")):
             raise CloudError("The cloud video key did not produce a valid Annex B frame",
                              stage="media_stream", reason="video_key_invalid")
         return Frame(payload, codec, timestamp, keyframe, sequence)
+
+    def _audio(self, kind: int, payload: bytes, timestamp: int, sequence: int) -> Frame | None:
+        """Return a validated microphone frame; an unknown one is only counted."""
+        encrypted = self.communication_version >= 31
+        size = len(payload)
+        codec = "alaw"
+        valid = bool(payload)
+        if encrypted:
+            payload = decrypt_media(payload, self.key, audio=True)
+        if kind == 0x16:
+            codec = "ima_adpcm_block" if encrypted else "ima_adpcm"
+            if encrypted:  # One or more self-contained 256-byte blocks.
+                valid = valid and not size % 256 and all(
+                    payload[offset + 2] <= 88 and payload[offset + 3] == 0
+                    for offset in range(0, size, 256)
+                )
+            else:
+                valid = size >= 5
+                payload = payload[4:]  # Legacy frame has a 20-byte header.
+        if not valid:
+            self.audio_ignored = min(self.audio_ignored + 1, 65535)
+            self.last_ignored_audio = (kind, size)
+            return None
+        return Frame(payload, codec, timestamp, False, sequence, self.sample_rate)
 
 
 @dataclass(slots=True)
@@ -302,7 +328,8 @@ class CloudLiveClient:
         self.audio = audio
         self.relay_state = relay_state if relay_state is not None else RelayState()
         self.progress = progress if progress is not None else {}
-        for key in ('relays_tried', 'media_headers', 'video_frames', 'keyframes', 'transport_reconnects'):
+        for key in ('relays_tried', 'media_headers', 'video_frames', 'keyframes', 'transport_reconnects',
+                    'audio_frames', 'audio_ignored'):
             self.progress[key] = 0
         self.progress['stage'] = 'dispatcher_connect'
         self.login_protocol_version: int | None = None
@@ -565,6 +592,7 @@ class CloudLiveClient:
                 stage = "media_stream"
                 self.progress['stage'] = stage
                 received_fragments = 0
+                audio_requested = not self.audio
                 last_ack = asyncio.get_running_loop().time()
                 while True:
                     header = await self._read(reader, 12)
@@ -576,6 +604,15 @@ class CloudLiveClient:
                             raise CloudError("The cloud relay sent an oversized fragment")
                         frame = decoder.feed(header, await self._read(reader, length))
                         received_fragments += 1
+                        if not audio_requested:
+                            # The app switches the microphone on separately once
+                            # its live socket is running; do the same.
+                            audio_requested = True
+                            writer.write(audio_packet(True))
+                            await writer.drain()
+                        if decoder.audio_ignored:
+                            self.progress['audio_ignored'] = decoder.audio_ignored
+                            self.progress['ignored_audio_type'], self.progress['ignored_audio_size'] = decoder.last_ignored_audio
                         # Native V2 acknowledges each 30 fragments, command5005.
                         if self.acknowledge_fragments and received_fragments % 30 == 0:
                             now = asyncio.get_running_loop().time()
@@ -586,6 +623,8 @@ class CloudLiveClient:
                         if frame is not None:
                             if frame.codec in ('h264', 'hevc', 'h265'):
                                 self.progress['video_frames'] = min(self.progress['video_frames'] + 1, 65535)
+                            else:
+                                self.progress['audio_frames'] = min(self.progress['audio_frames'] + 1, 65535)
                             if frame.keyframe and frame.codec in ("h264", "hevc", "h265"):
                                 self._last_relay = host
                                 video_started = True
@@ -595,16 +634,19 @@ class CloudLiveClient:
                             yield frame
                     elif marker == 0x2F:
                         length = struct.unpack_from("<H", header, 2)[0]
-                        await self._read(reader, length)
+                        parameters = await self._read(reader, length)
                         if header[1] < 20:
                             raise UnsupportedError("This camera selected an old media frame format", stage=stage,
                                                    reason="media_version_unsupported", protocol_version=header[1])
                         decoder.media_version = header[1]
+                        if length >= 5:
+                            decoder.sample_rate = 16000 if parameters[4] == 1 else 8000
                     elif marker == 0x1F:
                         if header[5] < 20:
                             raise UnsupportedError("This camera selected an old media frame format", stage=stage,
                                                    reason="media_version_unsupported", protocol_version=header[5])
                         decoder.media_version = header[5]
+                        decoder.sample_rate = 16000 if header[6] == 1 else 8000
                     elif marker not in (0x3F, 0x4F, 0x5F, 0x6F):
                         raise UnsupportedError("The cloud relay sent an unsupported media packet", stage=stage,
                                                reason="packet_type_unsupported", packet_type=marker)

@@ -6,7 +6,7 @@ Unsupported operations never substitute guessed local camera URLs.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import timedelta
 import logging
 
@@ -17,11 +17,16 @@ from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
+from .alarm_poller import V380AlarmPoller
 from .api import AuthError, CloudDevice, CloudError, V380CloudClient
-from .const import CONF_ALLOW_INSECURE_HTTP, DEFAULT_UPDATE_INTERVAL_SECONDS, DOMAIN, NAME
+from .const import CONF_ALLOW_INSECURE_HTTP, DEFAULT_UPDATE_INTERVAL_SECONDS, DOMAIN, NAME, VERSION
 
 _LOGGER = logging.getLogger(__name__)
-PLATFORMS = [Platform.CAMERA, Platform.BUTTON, Platform.LIGHT, Platform.SELECT]
+PLATFORMS = [
+    Platform.CAMERA, Platform.BUTTON, Platform.LIGHT, Platform.SELECT,
+    Platform.BINARY_SENSOR, Platform.EVENT, Platform.MEDIA_PLAYER,
+    Platform.SIREN, Platform.SWITCH,
+]
 
 
 class V380CloudCoordinator(DataUpdateCoordinator[dict[str, CloudDevice]]):
@@ -60,6 +65,10 @@ class V380RuntimeData:
     client: V380CloudClient
     coordinator: V380CloudCoordinator
     account_id: str
+    alarms: V380AlarmPoller = field(init=False)
+
+    def __post_init__(self) -> None:
+        self.alarms = V380AlarmPoller(self.coordinator.hass, self.client)
 
 
 type V380ConfigEntry = ConfigEntry[V380RuntimeData]
@@ -96,8 +105,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: V380ConfigEntry) -> bool
         raise
 
     from .proxy import register_views
+    from .talk_websocket import async_register_talk
 
     register_views(hass)
+    await async_register_talk(hass, VERSION)
     client.bind_home_assistant(hass, entry.entry_id)
     runtime = V380RuntimeData(client, coordinator, account_id)
     entry.runtime_data = runtime

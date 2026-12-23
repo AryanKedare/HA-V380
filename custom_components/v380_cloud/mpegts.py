@@ -8,6 +8,8 @@ from __future__ import annotations
 VIDEO_PID = 0x100
 AUDIO_PID = 0x101
 PMT_PID = 0x1000
+_ADTS_RATES = (96000, 88200, 64000, 48000, 44100, 32000, 24000,
+               22050, 16000, 12000, 11025, 8000, 7350)
 
 
 def _crc32_mpeg(data: bytes) -> bytes:
@@ -117,8 +119,12 @@ class MpegTsMuxer:
             raise ValueError("Invalid ADTS AAC frame length")
         if self._origin is None:
             self._origin = timestamp
-        # Each 1024-sample AAC packet at 8 kHz is 11520 90-kHz ticks.
-        next_pts = 0 if self._last_audio_pts < 0 else self._last_audio_pts + 11520
+        rate_index = (adts[2] >> 2) & 15
+        if rate_index >= len(_ADTS_RATES):
+            raise ValueError("Invalid ADTS AAC sample rate")
+        # Each AAC packet carries 1024 samples.
+        ticks = 1024 * 90000 // _ADTS_RATES[rate_index]
+        next_pts = 0 if self._last_audio_pts < 0 else self._last_audio_pts + ticks
         pts = max(next_pts, int((timestamp - self._origin) * 90000))
         self._last_audio_pts = pts
         pes_length = len(adts) + 8

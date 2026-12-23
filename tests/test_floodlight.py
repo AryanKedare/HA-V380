@@ -7,7 +7,7 @@ from pathlib import Path
 import sys
 import types
 import unittest
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 PKG = "_v380_light_tests"
 package = types.ModuleType(PKG)
@@ -80,7 +80,7 @@ class FloodlightApiTests(unittest.IsolatedAsyncioTestCase):
         await self.client.async_close()
 
     async def test_canonical_identity_updates_only_requested_mode(self):
-        fake = types.SimpleNamespace(async_set_mode=AsyncMock(), async_close=AsyncMock())
+        fake = Mock(async_set_mode=AsyncMock(), async_close=AsyncMock())
         with patch.object(light, "CloudLightClient", return_value=fake) as create:
             self.assertNotIn("42", self.client.light_modes)
             await self.client.async_light_mode("42", "auto")
@@ -93,7 +93,7 @@ class FloodlightApiTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(self.client._control_sessions)
 
     async def test_failed_command_does_not_change_assumed_mode(self):
-        fake = types.SimpleNamespace(
+        fake = Mock(
             async_set_mode=AsyncMock(side_effect=api.CloudError("uncertain")),
             async_close=AsyncMock(),
         )
@@ -108,7 +108,7 @@ class FloodlightApiTests(unittest.IsolatedAsyncioTestCase):
         async def hold(mode):
             entered.set()
             await release.wait()
-        fake = types.SimpleNamespace(
+        fake = Mock(
             async_set_mode=AsyncMock(side_effect=hold),
             async_close=AsyncMock(),
         )

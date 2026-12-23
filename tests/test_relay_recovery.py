@@ -18,6 +18,8 @@ live = importlib.import_module(PACKAGE + '.live')
 
 class Writer:
     def __init__(self): self.closed = False
+    def write(self, data): pass
+    async def drain(self): pass
     def close(self): self.closed = True
     async def wait_closed(self): pass
 

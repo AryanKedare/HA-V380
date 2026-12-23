@@ -1,4 +1,4 @@
-# V380 Cloud for Home Assistant — 1.0.2
+# V380 Cloud for Home Assistant — 1.1.0
 
 A Home Assistant integration with a working cloud camera path and a documented set of supported protocols. Originally built from static analysis of supplied
 V380 Pro **2.2.90** APKs. It signs in to the V380 cloud account, creates camera
@@ -31,10 +31,10 @@ The current full suite passes on Home Assistant Core 2026.11.0 and Python
 Home Assistant **2026.12** adds native **HomeKit Secure Video** support. The existing
 V380 camera entity can be exported as a separate HomeKit **camera accessory** and
 configured for iCloud+ recordings without replacing this integration's working
-cloud stream. **A real motion sensor is required**: V380 Cloud does not currently
-publish camera motion events. Pair an existing Home Assistant motion entity with
-the camera using HomeKit's `linked_motion_sensor` option; simply enabling the
-camera alone will not create motion-triggered recordings.
+cloud stream. **A motion sensor is required**: use the integration's
+Motion sensor (delayed by up to about 15 seconds, see below) or another motion entity
+through HomeKit's `linked_motion_sensor` option; enabling the camera alone will
+not create motion-triggered recordings.
 
 For exact Apple Home, HomeKit Secure Video and motion sensor setup steps, plus
 important limits for pan/tilt controls, see **[Apple Home setup](docs/HOMEKIT.md)**.
@@ -42,8 +42,7 @@ Native V380 Pro motion detection and pan/tilt do exist on compatible cameras.
 This integration now contains candidate **legacy cloud PTZ movement buttons**
 on a separate short-lived authenticated connection; the exact motion and stop
 packets are based on documented V380 protocols and have been confirmed working with one user's camera. Compatibility with
-other camera models is not guaranteed. Cloud alarm-event retrieval is not yet implemented,
-so native motion cannot currently trigger iCloud recording. The Apple Home app
+other camera models is not guaranteed. The Apple Home app
 does not directly offer a camera PTZ joystick; include the directional buttons
 as HomeKit switches where supported. The existing V380 live/recording pipeline
 is unchanged.
@@ -58,7 +57,8 @@ sh install.sh --source . --config-dir /config
 ```
 
 Restart Home Assistant afterward and retain the existing integration entry.
-The online installer on `main` defaults to the **merged 1.0.2 release**.
+The online installer still downloads the **merged 1.0.2 release** by default, which
+does not contain the 1.1.0 features; use `--source` or `--ref` for those.
 You can install a specific version using `--ref REF`.
 
 Download [install.sh](install.sh) and run it in your Home Assistant terminal:
@@ -95,6 +95,65 @@ To install manually:
 5. Enter the same email/phone account and password used for regular V380 Pro
    sign-in. For a phone account, use the country-code/account format used by the
    app. Enter the account password directly in Home Assistant.
+
+## New in 1.1.0: not yet confirmed on a real camera
+
+The features in the next three sections were recovered from the V380 Pro app and
+tested only against simulated servers. They are offered for every legacy camera,
+because the camera's abilities are not known in advance; a camera without a
+speaker, siren or motor ignores or refuses the request. Disable the entities you
+do not need. Newer key-exchange cameras are excluded.
+
+## Talk through the camera
+
+Each camera gets a `media_player.*_speaker` entity. Use it like any other speaker:
+
+```yaml
+action: tts.speak
+target:
+  entity_id: tts.home_assistant_cloud
+data:
+  media_player_entity_id: media_player.your_camera_speaker
+  message: Please leave the parcel at the door.
+```
+
+To speak live, add the hold-to-talk card. It is registered automatically; reload
+the browser page after updating.
+
+```yaml
+type: custom:v380-talk-card
+entity: media_player.your_camera_speaker
+```
+
+Browsers allow the microphone only when Home Assistant is opened over **HTTPS**
+(or on `localhost`). Connecting takes a few seconds; words spoken meanwhile are
+sent once the camera answers. One sound plays at a time, for up to three minutes.
+
+## Motion detection
+
+- `binary_sensor.*_motion` turns on for 30 seconds after a motion, person, pet
+  or vehicle alarm; `binary_sensor.*_person` only when V380 says it was a person.
+- `event.*_alarm` fires once per alarm message with its type, for automations.
+- `switch.*_motion_alerts` is the camera's own alarm switch, as in V380 Pro. **It must
+  be on**, because the camera reports nothing otherwise. Turning it off also stops
+  the app's notifications. It is read at startup and every 30 minutes.
+
+Alarm messages are requested every 15 seconds while one of these entities is
+enabled, so detection is delayed and is not suitable for a security alarm. The
+request carries the camera's account name and an MD5 hash of its password, as in
+the app, always over HTTPS. If alarms appear in V380 Pro but not here, check
+`last_alarm_result` in the integration's diagnostics; 100 means success.
+
+## Siren, tracking, night vision and presets
+
+- `siren.*` sounds the camera alarm, 30 seconds by default and 60 at most.
+- `switch.*_motion_tracking` lets a pan/tilt camera follow movement.
+- `select.*_night_vision` chooses On, Off or Auto.
+- `select.*_go_to_preset` moves to one of eight positions. Save them in V380 Pro first.
+- `button.*_flip_picture` turns the picture upside down, or back.
+
+Cameras do not acknowledge these commands. Home Assistant shows the last value
+you asked for, which is unknown after a restart.
 
 ## Camera floodlight (cloud control)
 
@@ -199,7 +258,11 @@ video, and serves it through its normal streaming component. Live microphone aud
 v31+ encrypted IMA-ADPCM blocks and older continuous ADPCM/A-law. Audio is
 converted to AAC for Home Assistant's HLS pipeline, without changing its
 working H.264/H.265 video. Codec compatibility with your camera still needs
-testing; an unsupported audio type does not interrupt video. H.264 is the best-supported browser format; H.265 depends on
+testing; an unsupported audio type does not interrupt video. Home Assistant's
+camera views start **muted**: use the speaker button in the player. If it stays
+silent, download the integration's diagnostics after watching for a few seconds:
+`last_live_media` shows whether the camera sent sound (`audio_frames`) or an
+unsupported kind (`audio_ignored`). H.264 is the best-supported browser format; H.265 depends on
 the browser and device. Multi-lens panorama reconstruction is not implemented.
 
 Playback uses Home Assistant's HLS pipeline. Version 0.1.5 declines automatic
@@ -261,7 +324,7 @@ dispatcher/login/relay/media stage and bounded progress counters, plus
 
 ## Audio in Home Assistant and Apple Home (1.0.1)
 
-Camera microphone audio is one-way (camera to viewer), not two-way talkback.
+Live video carries sound from the camera only; to talk back, see [Talk through the camera](#talk-through-the-camera).
 The live cloud decoder accepts supported V380 audio packets and the HA stream
 includes AAC audio. Some models use other codecs and remain video-only. The
 existing V380 recording browser serves vendor recordings unchanged.
