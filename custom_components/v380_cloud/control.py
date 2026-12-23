@@ -192,7 +192,7 @@ class CloudControlClient(ForwardedCloudLiveClient):
                 if self._writer is writer:
                     self._writer = None
 
-    async def _prepare(self) -> tuple[str, bytes]:
+    async def _prepare(self) -> tuple[str, str, bytes]:
         loop = asyncio.get_running_loop()
         now = loop.time()
         cached = self.relay_state.cached(now)
@@ -210,10 +210,20 @@ class CloudControlClient(ForwardedCloudLiveClient):
                 login = await self._login(host)
                 if login["version"] != 31:
                     raise UnsupportedError("This camera control protocol version is unsupported")
+                # Binary login may have fallen back from device_account to the
+                # numeric device ID. GET and SET must use the authenticated
+                # username; using stale metadata makes restart fail even when
+                # live streaming and the preliminary login succeeded.
+                username = login.get("username")
+                if not isinstance(username, str) or username not in (
+                    self.username, str(self.device_id)
+                ):
+                    raise CloudError("The authenticated camera username is unavailable")
+                metadata = dict(self.metadata, device_account=username)
                 reply = await self._parameters(
-                    host, parameter_request(self.metadata, self._password, self._random_key()), 447
+                    host, parameter_request(metadata, self._password, self._random_key()), 447
                 )
-                return host, restart_settings(reply)
+                return host, username, restart_settings(reply)
             except (AuthError, UnsupportedError, _ControlRejected):
                 raise
             except CloudError:
@@ -226,8 +236,9 @@ class CloudControlClient(ForwardedCloudLiveClient):
             raise CloudError("The camera control session cannot be reused")
         try:
             async with asyncio.timeout(self.overall_timeout):
-                host, settings = await self._prepare()
-                request = parameter_request(self.metadata, self._password, self._random_key(), settings=settings)
+                host, username, settings = await self._prepare()
+                metadata = dict(self.metadata, device_account=username)
+                request = parameter_request(metadata, self._password, self._random_key(), settings=settings)
                 await self._parameters(host, request, 448, mutation=True)
                 self.relay_state.success(host, asyncio.get_running_loop().time())
         except TimeoutError:
